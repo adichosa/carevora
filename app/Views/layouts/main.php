@@ -134,6 +134,7 @@
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants') ?>"><i class="nav-icon fa-solid fa-building"></i><p>Tenant management</p></a></li>
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/subscriptions') ?>"><i class="nav-icon fa-solid fa-credit-card"></i><p>Subscriptions &amp; plans</p></a></li>
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/specialties') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Medical specialties</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/medication-catalog') ?>"><i class="nav-icon fa-solid fa-capsules"></i><p>Medication catalog</p></a></li>
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Manage users</p></a></li>
                         <?php endif ?>
                     </ul>

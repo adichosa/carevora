@@ -12,7 +12,7 @@ class PrescriptionItemModel extends Model
     protected $returnType = 'array';
     protected $useSoftDeletes = true;
     protected $allowedFields = [
-        'tenant_id', 'prescription_id', 'medication_id', 'generic_name', 'brand_name', 'dosage_form', 'strength',
+        'tenant_id', 'prescription_id', 'medication_id', 'formulation_id', 'brand_formulation_id', 'ingredient_snapshot', 'generic_name', 'brand_name', 'dosage_form', 'strength',
         'dose', 'dose_unit', 'route', 'frequency', 'frequency_instructions', 'duration_value', 'duration_unit',
         'quantity', 'quantity_unit', 'refills', 'is_prn', 'prn_reason', 'start_date', 'end_date', 'patient_instructions',
         'substitution_allowed', 'status', 'cancellation_reason', 'dispensed_quantity', 'dispensed_at', 'dispensed_by',

@@ -9,6 +9,21 @@ $routes->post('login', 'Auth::attempt');
 $routes->get('logout', 'Auth::logout');
 
 $routes->group('superadmin', ['filter' => 'superadmin'], static function ($routes): void {
+    $routes->get('medication-catalog', 'MedicationCatalog::index');
+    $routes->get('medication-catalog/new', 'MedicationCatalog::new');
+    $routes->post('medication-catalog', 'MedicationCatalog::create');
+    $routes->get('medication-catalog/search', 'MedicationCatalog::search');
+    $routes->get('medication-catalog/ingredients', 'MedicationCatalog::ingredients');
+    $routes->get('medication-catalog/ingredients/new', 'MedicationCatalog::newIngredient');
+    $routes->post('medication-catalog/ingredients', 'MedicationCatalog::createIngredient');
+    $routes->get('medication-catalog/brands', 'MedicationCatalog::brands');
+    $routes->get('medication-catalog/brands/new', 'MedicationCatalog::newBrand');
+    $routes->post('medication-catalog/brands', 'MedicationCatalog::createBrand');
+    $routes->post('medication-catalog/status/(:num)', 'MedicationCatalog::toggle/$1');
+    $routes->get('medication-catalog/(:num)', 'MedicationCatalog::show/$1');
+    $routes->post('medication-catalog/(:num)/formulations', 'MedicationCatalog::addFormulation/$1');
+    $routes->post('medication-catalog/formulations/(:num)/ingredients', 'MedicationCatalog::addIngredient/$1');
+    $routes->post('medication-catalog/formulations/(:num)/brands', 'MedicationCatalog::addBrand/$1');
     $routes->get('/', 'SuperAdmin\Dashboard::index');
     $routes->get('subscriptions', 'SuperAdmin\Subscriptions::index');
     $routes->get('tenants/(:num)/subscription', 'SuperAdmin\Subscriptions::show/$1');
@@ -174,6 +189,7 @@ $routes->group('superadmin', ['filter' => 'superadmin'], static function ($route
 });
 
 $routes->group('tenant', ['filter' => 'auth'], static function ($routes): void {
+    $routes->get('medication-catalog/search', 'MedicationCatalog::search');
     $routes->get('users', 'TenantUsers::index');
     $routes->get('users/new', 'TenantUsers::new');
     $routes->post('users', 'TenantUsers::create');

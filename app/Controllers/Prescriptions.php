@@ -167,7 +167,16 @@ class Prescriptions extends BaseController
             if ($prescription['valid_until'] && $prescription['valid_until'] < date('Y-m-d')) throw new \RuntimeException('An expired draft cannot be signed. Update its validity date first.');
             $items = $db->query('SELECT * FROM prescription_items WHERE tenant_id = ? AND prescription_id = ? AND deleted_at IS NULL FOR UPDATE', [$context['tenantId'], $id])->getResultArray();
             if (! $items) throw new \RuntimeException('Add at least one medication item before signing.');
-            foreach ($items as $item) if (! $this->validStoredItem($item)) throw new \RuntimeException('Every medication item must have complete prescribing details.');
+            foreach ($items as $itemIndex => $item) {
+                if (! $this->validStoredItem($item)) throw new \RuntimeException('Every medication item must have complete prescribing details.');
+                if (!empty($item['formulation_id'])) {
+                    $selection=$this->catalogSelection((int)$item['formulation_id'], $item['brand_formulation_id'] ? (int)$item['brand_formulation_id'] : null);
+                    if (!$selection || (int)$selection['medication_id'] !== (int)$item['medication_id']) throw new \RuntimeException('A selected catalog item became inactive or invalid. Update this draft to an active formulation before signing.');
+                    $item['ingredient_snapshot']=json_encode($selection['ingredients'],JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+                    $items[$itemIndex]=$item;
+                    $db->table('prescription_items')->where('tenant_id',$context['tenantId'])->where('id',$item['id'])->update(['ingredient_snapshot'=>$item['ingredient_snapshot'],'updated_by'=>session()->get('user_id'),'updated_at'=>date('Y-m-d H:i:s')]);
+                }
+            }
             $allergies = $db->query("SELECT * FROM patient_allergies WHERE tenant_id = ? AND patient_id = ? AND status IN ('active', 'unconfirmed') AND deleted_at IS NULL FOR UPDATE", [$context['tenantId'], $prescription['patient_id']])->getResultArray();
             $matches = $this->allergyNameMatches($allergies, $items);
             if ($matches) throw new \RuntimeException('Potential medication and allergy name match: ' . implode(', ', $matches) . '. Resolve the potential conflict before signing.');
@@ -310,6 +319,7 @@ class Prescriptions extends BaseController
             foreach (['generic_name', 'brand_name', 'dosage_form', 'strength', 'dose', 'dose_unit', 'route', 'frequency', 'frequency_instructions', 'duration_unit', 'quantity_unit', 'prn_reason', 'start_date', 'end_date', 'patient_instructions'] as $field) {
                 $value = trim((string) ($raw[$field] ?? '')); $item[$field] = $value === '' ? null : $value;
             }
+            foreach (['medication_id','formulation_id','brand_formulation_id'] as $field) { $value=trim((string)($raw[$field]??'')); $item[$field]=$value!==''&&ctype_digit($value)?(int)$value:null; }
             $item['generic_name'] = $item['generic_name'] ?? '';
             $item['dose'] = $item['dose'] ?? ''; $item['route'] = $item['route'] ?? ''; $item['frequency'] = $item['frequency'] ?? '';
             $qty = trim((string) ($raw['quantity'] ?? '')); $refills = trim((string) ($raw['refills'] ?? '0'));
@@ -342,6 +352,14 @@ class Prescriptions extends BaseController
     {
         $model = new PrescriptionItemModel(); $userId = session()->get('user_id');
         foreach ($items as $item) {
+            if (!empty($item['formulation_id'])) {
+                $selection=$this->catalogSelection((int)$item['formulation_id'], $item['brand_formulation_id'] ? (int)$item['brand_formulation_id'] : null);
+                if (!$selection || ($item['medication_id'] && (int)$item['medication_id'] !== (int)$selection['medication_id'])) throw new \RuntimeException('A selected catalog formulation or brand is no longer valid.');
+                $item['medication_id']=$selection['medication_id']; $item['brand_formulation_id']=$selection['brand_formulation_id'];
+                $item['generic_name']=$selection['generic_name']; $item['brand_name']=$selection['brand_name'];
+                $item['dosage_form']=$selection['dosage_form']; $item['strength']=$selection['strength']; $item['route']=$selection['route'];
+                $item['ingredient_snapshot']=json_encode($selection['ingredients'], JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);
+            } else { $item['medication_id']=null; $item['formulation_id']=null; $item['brand_formulation_id']=null; $item['ingredient_snapshot']=null; }
             $item += ['medication_id' => null, 'dispensed_quantity' => 0, 'dispensed_at' => null, 'dispensed_by' => null, 'status' => 'active', 'cancellation_reason' => null];
             $item['tenant_id'] = $tenantId; $item['prescription_id'] = $prescriptionId; $item['created_by'] = $userId;
             if (! $model->insert($item)) throw new \RuntimeException('Could not save every medication item.');
@@ -361,7 +379,12 @@ class Prescriptions extends BaseController
             $name = trim((string) $allergy['allergen']);
             if ($name === '') continue;
             $pattern = '/(?<![\pL\pN])' . preg_quote($name, '/') . '(?![\pL\pN])/iu';
-            foreach ($items as $item) if (preg_match($pattern, $item['generic_name'] . ' ' . ($item['brand_name'] ?? ''))) { $matches[] = $name; break; }
+            foreach ($items as $item) {
+                $text=$item['generic_name'].' '.($item['brand_name']??'');
+                $snapshot=json_decode((string)($item['ingredient_snapshot']??''),true);
+                foreach((array)$snapshot as $ingredient) $text.=' '.($ingredient['ingredient_name']??'').' '.($ingredient['standardized_name']??'');
+                if(preg_match($pattern,$text)){ $matches[]=$name; break; }
+            }
         }
         return array_values(array_unique($matches));
     }
@@ -373,7 +396,18 @@ class Prescriptions extends BaseController
         $clinician = $this->authorizedClinician($context['tenantId']);
         return ['title' => $prescription ? 'Edit draft prescription' : 'New prescription', 'encounter' => $encounter,
             'prescription' => $prescription, 'items' => $items, 'allergies' => $allergies,
-            'routeBase' => $context['encounterBase'], 'canPrescribe' => $clinician && (int) $clinician['id'] === (int) $encounter['doctor_id']];
+            'routeBase' => $context['encounterBase'], 'catalogSearchUrl' => (str_starts_with($context['encounterBase'], '/tenant/') ? 'tenant/medication-catalog/search' : 'superadmin/medication-catalog/search'), 'canPrescribe' => $clinician && (int) $clinician['id'] === (int) $encounter['doctor_id']];
+    }
+
+    private function catalogSelection(int $formulationId, ?int $brandFormulationId): ?array
+    {
+        $db=db_connect();
+        $row=$db->table('medication_formulations f')->select('f.id formulation_id,f.medication_id,f.dosage_form,f.strength,f.route,m.generic_name')->join('medication_catalog m','m.id=f.medication_id')->where('f.id',$formulationId)->where('f.status','active')->where('m.catalog_status','active')->get()->getRowArray();
+        if(!$row) return null;
+        $row['brand_formulation_id']=null; $row['brand_name']=null;
+        if($brandFormulationId){$brand=$db->table('medication_brand_formulations bf')->select('bf.id,b.brand_name')->join('medication_brands b','b.id=bf.brand_id')->where('bf.id',$brandFormulationId)->where('bf.formulation_id',$formulationId)->where('bf.status','active')->where('b.status','active')->get()->getRowArray();if(!$brand)return null;$row['brand_formulation_id']=$brand['id'];$row['brand_name']=$brand['brand_name'];}
+        $row['ingredients']=$db->table('medication_formulation_ingredients fi')->select('i.id ingredient_id,i.ingredient_name,i.standardized_name,i.ingredient_code,fi.ingredient_amount,fi.amount_unit')->join('medication_active_ingredients i','i.id=fi.ingredient_id')->where('fi.formulation_id',$formulationId)->where('i.status','active')->get()->getResultArray();
+        return $row;
     }
 
     private function context(?int $requestedTenantId): ?array
