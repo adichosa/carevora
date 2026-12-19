@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Models\PatientModel;
 use App\Models\PatientDocumentModel;
 use App\Models\PatientConsentModel;
+use App\Models\AppointmentModel;
 use Throwable;
 
 class Patients extends BaseController
@@ -66,11 +67,21 @@ class Patients extends BaseController
             $consents = (new PatientConsentModel())->where('tenant_id', $context['tenantId'])
                 ->where('patient_id', $patientId)->orderBy('consent_date', 'DESC')->findAll(5);
         }
+        $appointments = [];
+        if ($db->tableExists('appointments')) {
+            $appointments = (new AppointmentModel())->select('appointments.*, doctor_profiles.first_name AS doctor_first_name, doctor_profiles.last_name AS doctor_last_name, clinic_branches.branch_name')
+                ->join('doctor_profiles', 'doctor_profiles.id = appointments.doctor_id AND doctor_profiles.tenant_id = appointments.tenant_id')
+                ->join('clinic_branches', 'clinic_branches.id = appointments.branch_id AND clinic_branches.tenant_id = appointments.tenant_id')
+                ->where('appointments.tenant_id', $context['tenantId'])->where('appointments.patient_id', $patientId)
+                ->orderBy('appointments.appointment_date', 'DESC')->orderBy('appointments.start_time', 'DESC')->findAll(5);
+        }
         return view('patients/show', [
             'title' => 'Patient ' . $patient['patient_no'], 'patient' => $patient,
             'contacts' => $contacts, 'allergies' => $allergies, 'medications' => $medications,
-            'documents' => $documents, 'consents' => $consents,
+            'documents' => $documents, 'consents' => $consents, 'appointments' => $appointments,
             'routeBase' => $context['routeBase'],
+            'appointmentsRouteBase' => str_replace('/patients', '/appointments', $context['routeBase']),
+            'patientQueuesRouteBase' => str_replace('/patients', '/patient-queues', $context['routeBase']),
         ]);
     }
 

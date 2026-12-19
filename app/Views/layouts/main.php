@@ -92,6 +92,18 @@
                                     <p>Overview</p>
                                 </a>
                             </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-white" href="<?= site_url('tenant/appointments') ?>">
+                                    <i class="nav-icon fa-solid fa-calendar-check"></i>
+                                    <p>Appointments</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
+                                <a class="nav-link text-white" href="<?= site_url('tenant/patient-queues') ?>">
+                                    <i class="nav-icon fa-solid fa-list-ol"></i>
+                                    <p>Patient queue</p>
+                                </a>
+                            </li>
                         <?php endif ?>
                         <?php if (session()->get('role') === 'superadmin'): ?>
                             <?php if ($activeTenantId > 0 && $canViewUsers): ?>
@@ -149,6 +161,18 @@
                                     <a class="nav-link text-white" href="<?= site_url('tenant/patients') ?>">
                                         <i class="nav-icon fa-solid fa-hospital-user"></i>
                                         <p>Patients</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/appointments') ?>">
+                                        <i class="nav-icon fa-solid fa-calendar-check"></i>
+                                        <p>Appointments</p>
+                                    </a>
+                                </li>
+                                <li class="nav-item">
+                                    <a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-queues') ?>">
+                                        <i class="nav-icon fa-solid fa-list-ol"></i>
+                                        <p>Patient queue</p>
                                     </a>
                                 </li>
                             <?php endif ?>

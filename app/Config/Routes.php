@@ -64,6 +64,16 @@ $routes->group('superadmin', ['filter' => 'superadmin'], static function ($route
     $routes->get('tenants/(:num)/appointment-types/(:num)/edit', 'AppointmentTypes::editForTenant/$1/$2');
     $routes->post('tenants/(:num)/appointment-types/(:num)', 'AppointmentTypes::updateForTenant/$1/$2');
     $routes->post('tenants/(:num)/appointment-types/(:num)/delete', 'AppointmentTypes::deleteForTenant/$1/$2');
+    $routes->get('tenants/(:num)/appointments', 'Appointments::indexForTenant/$1');
+    $routes->get('tenants/(:num)/appointments/new', 'Appointments::newForTenant/$1');
+    $routes->post('tenants/(:num)/appointments', 'Appointments::createForTenant/$1');
+    $routes->get('tenants/(:num)/appointments/(:num)/edit', 'Appointments::editForTenant/$1/$2');
+    $routes->post('tenants/(:num)/appointments/(:num)', 'Appointments::updateForTenant/$1/$2');
+    $routes->get('tenants/(:num)/patient-queues', 'PatientQueues::indexForTenant/$1');
+    $routes->get('tenants/(:num)/patient-queues/check-in', 'PatientQueues::checkInForTenant/$1');
+    $routes->post('tenants/(:num)/patient-queues', 'PatientQueues::storeForTenant/$1');
+    $routes->get('tenants/(:num)/patient-queues/(:num)', 'PatientQueues::showForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-queues/(:num)/status', 'PatientQueues::transitionForTenant/$1/$2');
 
     $routes->get('tenants/(:num)/clinic-schedules', 'ClinicSchedules::indexForTenant/$1');
     $routes->get('tenants/(:num)/clinic-schedules/new', 'ClinicSchedules::newForTenant/$1');
@@ -176,6 +186,16 @@ $routes->group('tenant', ['filter' => 'auth'], static function ($routes): void {
     $routes->get('appointment-types/(:num)/edit', 'AppointmentTypes::edit/$1');
     $routes->post('appointment-types/(:num)', 'AppointmentTypes::update/$1');
     $routes->post('appointment-types/(:num)/delete', 'AppointmentTypes::delete/$1');
+    $routes->get('appointments', 'Appointments::index');
+    $routes->get('appointments/new', 'Appointments::new');
+    $routes->post('appointments', 'Appointments::create');
+    $routes->get('appointments/(:num)/edit', 'Appointments::edit/$1');
+    $routes->post('appointments/(:num)', 'Appointments::update/$1');
+    $routes->get('patient-queues', 'PatientQueues::index');
+    $routes->get('patient-queues/check-in', 'PatientQueues::checkIn');
+    $routes->post('patient-queues', 'PatientQueues::store');
+    $routes->get('patient-queues/(:num)', 'PatientQueues::show/$1');
+    $routes->post('patient-queues/(:num)/status', 'PatientQueues::transition/$1');
 
     $routes->get('clinic-schedules', 'ClinicSchedules::index');
     $routes->get('clinic-schedules/new', 'ClinicSchedules::new');
