@@ -1,0 +1,12 @@
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data and generated files
+writable/cache/*
+writable/logs/*
+writable/session/*
+writable/uploads/*
+vendor/
+.phpunit.cache/

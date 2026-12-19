@@ -1,0 +1,28 @@
+<?= $this->extend('layouts/main') ?>
+<?php
+$isEdit = ! empty($medication['id']);
+$errors = session()->getFlashdata('errors') ?? [];
+$value = static fn (string $key, mixed $default = '') => old($key, $medication[$key] ?? $default);
+?>
+<?= $this->section('content') ?>
+    <div class="mb-4"><p class="text-uppercase text-primary fw-semibold small mb-1">Patient medications</p><h1 class="h3 page-heading mb-1"><?= $isEdit ? 'Edit medication' : 'Add medication' ?></h1><p class="text-secondary mb-0"><?= esc(trim($patient['first_name'] . ' ' . $patient['last_name'])) ?> · <?= esc($patient['patient_no']) ?></p></div>
+    <?php if ($errors): ?><div class="alert alert-danger" role="alert"><ul class="mb-0"><?php foreach ($errors as $error): ?><li><?= esc($error) ?></li><?php endforeach ?></ul></div><?php endif ?>
+    <div class="card shadow-sm"><div class="card-body p-4"><form method="post" action="<?= site_url($isEdit ? $routeBase . '/' . $medication['id'] : $routeBase) ?>">
+        <?= csrf_field() ?><div class="row g-3">
+            <div class="col-md-6"><label class="form-label" for="medication_name">Medication name <span class="text-danger">*</span></label><input class="form-control" id="medication_name" name="medication_name" maxlength="200" value="<?= esc($value('medication_name')) ?>" required></div>
+            <div class="col-md-6"><label class="form-label" for="generic_name">Generic name</label><input class="form-control" id="generic_name" name="generic_name" maxlength="200" value="<?= esc($value('generic_name')) ?>"></div>
+            <div class="col-md-4"><label class="form-label" for="medication_type">Medication type</label><?php $typeValue = $value('medication_type', 'prescription'); ?><select class="form-select" id="medication_type" name="medication_type" required><?php foreach ($types as $type): ?><option value="<?= esc($type) ?>" <?= $typeValue === $type ? 'selected' : '' ?>><?= esc(strtoupper($type) === 'OTC' ? 'OTC' : ucfirst($type)) ?></option><?php endforeach ?></select></div>
+            <div class="col-md-4"><label class="form-label" for="dosage">Dosage</label><input class="form-control" id="dosage" name="dosage" maxlength="100" value="<?= esc($value('dosage')) ?>" placeholder="e.g. 500 mg"></div>
+            <div class="col-md-4"><label class="form-label" for="route">Route</label><?php $routeValue = $value('route', 'oral'); ?><select class="form-select" id="route" name="route"><option value="">Not specified</option><?php foreach ($routes as $medRoute): ?><option value="<?= esc($medRoute) ?>" <?= $routeValue === $medRoute ? 'selected' : '' ?>><?= esc(ucfirst($medRoute)) ?></option><?php endforeach ?></select></div>
+            <div class="col-md-6"><label class="form-label" for="frequency">Frequency</label><input class="form-control" id="frequency" name="frequency" maxlength="150" value="<?= esc($value('frequency')) ?>" placeholder="e.g. Twice daily"></div>
+            <div class="col-md-6"><label class="form-label" for="status">Status</label><?php $statusValue = $value('status', 'active'); ?><select class="form-select" id="status" name="status" required><?php foreach ($statuses as $status): ?><option value="<?= esc($status) ?>" <?= $statusValue === $status ? 'selected' : '' ?>><?= esc(ucfirst(str_replace('_', ' ', $status))) ?></option><?php endforeach ?></select></div>
+            <div class="col-md-6"><label class="form-label" for="start_date">Start date</label><input class="form-control" id="start_date" type="date" name="start_date" value="<?= esc($value('start_date')) ?>"></div>
+            <div class="col-md-6"><label class="form-label" for="end_date">End date</label><input class="form-control" id="end_date" type="date" name="end_date" value="<?= esc($value('end_date')) ?>"></div>
+            <div class="col-md-6"><label class="form-label" for="prescribing_doctor_id">Prescribing doctor</label><?php $doctorValue = (string) $value('prescribing_doctor_id'); ?><select class="form-select" id="prescribing_doctor_id" name="prescribing_doctor_id"><option value="">No linked doctor</option><?php foreach ($doctors as $doctor): ?><option value="<?= esc($doctor['id']) ?>" <?= $doctorValue === (string) $doctor['id'] ? 'selected' : '' ?>><?= esc($doctor['first_name'] . ' ' . $doctor['last_name'] . ' (' . $doctor['doctor_code'] . ')') ?></option><?php endforeach ?></select></div>
+            <div class="col-md-6"><label class="form-label" for="prescribed_by">Prescribed by</label><input class="form-control" id="prescribed_by" name="prescribed_by" maxlength="150" value="<?= esc($value('prescribed_by')) ?>" placeholder="Name if no doctor profile is linked"></div>
+            <div class="col-md-6"><label class="form-label" for="pharmacy">Pharmacy</label><input class="form-control" id="pharmacy" name="pharmacy" maxlength="150" value="<?= esc($value('pharmacy')) ?>"></div>
+            <div class="col-12"><label class="form-label" for="instructions">Instructions</label><textarea class="form-control" id="instructions" name="instructions" rows="3"><?= esc($value('instructions')) ?></textarea></div>
+            <div class="col-12"><label class="form-label" for="notes">Notes</label><textarea class="form-control" id="notes" name="notes" rows="3"><?= esc($value('notes')) ?></textarea></div>
+        </div><hr class="my-4"><div class="d-flex justify-content-end gap-2"><a class="btn btn-light" href="<?= site_url($routeBase) ?>">Cancel</a><button class="btn btn-primary" type="submit"><i class="fa-solid fa-floppy-disk me-1" aria-hidden="true"></i><?= $isEdit ? 'Save changes' : 'Add medication' ?></button></div>
+    </form></div></div>
+<?= $this->endSection() ?>
