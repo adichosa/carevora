@@ -4,6 +4,7 @@ namespace App\Controllers;
 
 use App\Models\RoleModel;
 use App\Models\UserModel;
+use App\Libraries\PageAccess;
 
 class TenantUsers extends BaseController
 {
@@ -79,12 +80,16 @@ class TenantUsers extends BaseController
             return redirect()->to('/')->with('error', 'You do not have permission to add users.');
         }
 
+        $roles = $this->availableRoles();
+        $forms = $this->availableForms();
+
         return view('users/form', [
             'title' => 'Add user',
             'tenant' => $context['tenant'],
             'routeBase' => $context['routeBase'],
-            'roles' => $this->availableRoles(),
-            'forms' => $this->availableForms(),
+            'roles' => $roles,
+            'forms' => $forms,
+            'roleDefaults' => $this->roleDefaults($roles, $forms),
             'user' => null,
             'selectedAccessRights' => [],
         ]);
@@ -152,12 +157,16 @@ class TenantUsers extends BaseController
             return redirect()->to($context['routeBase'])->with('error', 'User not found.');
         }
 
+        $roles = $this->availableRoles();
+        $forms = $this->availableForms();
+
         return view('users/form', [
             'title' => 'Edit user',
             'tenant' => $context['tenant'],
             'routeBase' => $context['routeBase'],
-            'roles' => $this->availableRoles(),
-            'forms' => $this->availableForms(),
+            'roles' => $roles,
+            'forms' => $forms,
+            'roleDefaults' => $this->roleDefaults($roles, $forms),
             'user' => $user,
             'selectedAccessRights' => $this->decodeAccessRights($user['access_rights'] ?? null),
         ]);
@@ -371,54 +380,54 @@ class TenantUsers extends BaseController
 
     private function hasManageUsersAccess(bool $write): bool
     {
-        if (session()->get('role') === 'superadmin' || in_array((int) session()->get('role_id'), [1, 4], true)) {
-            return true;
-        }
-
-        $rights = session()->get('access_rights');
-        if (is_string($rights)) {
-            $rights = @unserialize($rights, ['allowed_classes' => false]);
-        }
-        if (! is_array($rights)) {
-            return false;
-        }
-
-        foreach ($rights as $right) {
-            $right = (array) $right;
-            if (($right['form'] ?? '') !== 'Manage Users') {
-                continue;
-            }
-
-            return $write
-                ? ($right['access_right'] ?? '') === 'read/write'
-                : in_array($right['access_right'] ?? '', ['read', 'read/write'], true);
-        }
-
-        return false;
+        return PageAccess::can('manage_users', $write);
     }
 
     private function availableForms(): array
     {
         return db_connect()
             ->table('forms')
-            ->select('id, name')
+            ->select('id, name, form_key')
+            ->where('scope', 'tenant')
+            ->where('is_assignable', 1)
             ->orderBy('id', 'ASC')
             ->get()
             ->getResultArray();
     }
 
+    private function roleDefaults(array $roles, array $forms): array
+    {
+        $defaults = [];
+        foreach ($roles as $role) {
+            $roleId = (int) $role['id'];
+            foreach ($forms as $form) {
+                $defaults[$roleId][$form['form_key']] = PageAccess::roleDefault(
+                    $role['privileges'] ?? null,
+                    $form['form_key'],
+                    $roleId
+                );
+            }
+        }
+
+        return $defaults;
+    }
+
     private function accessRightsFromPost(int $roleId): ?string
     {
-        $defaultPermission = match ($roleId) {
-            1, 2 => 'read/write',
-            3 => 'read',
-            default => 'none',
-        };
+        $role = (new RoleModel())->find($roleId);
+        if (! $role || (int) $role['special'] !== 0) {
+            return null;
+        }
         $submitted = $this->request->getPost('access_rights');
         $forms = $this->availableForms();
         $rights = [];
 
         foreach ($forms as $form) {
+            $defaultPermission = PageAccess::roleDefault(
+                $role['privileges'] ?? null,
+                $form['form_key'],
+                $roleId
+            );
             $permission = is_array($submitted)
                 ? ($submitted[$form['id']] ?? $defaultPermission)
                 : $defaultPermission;
@@ -428,6 +437,7 @@ class TenantUsers extends BaseController
             }
 
             $rights[] = [
+                'form_key' => $form['form_key'],
                 'form' => $form['name'],
                 'access_right' => $permission,
             ];
@@ -449,8 +459,11 @@ class TenantUsers extends BaseController
 
         $selected = [];
         foreach ($rights as $right) {
-            if (is_array($right) && isset($right['form'], $right['access_right'])) {
-                $selected[$right['form']] = $right['access_right'];
+            if (is_array($right) && isset($right['access_right'])) {
+                $formKey = PageAccess::canonicalFormKey((string) ($right['form_key'] ?? $right['form'] ?? ''));
+                if ($formKey !== '') {
+                    $selected[$formKey] = $right['access_right'];
+                }
             }
         }
 

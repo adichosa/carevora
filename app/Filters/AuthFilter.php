@@ -2,6 +2,7 @@
 
 namespace App\Filters;
 
+use App\Libraries\PageAccess;
 use CodeIgniter\Filters\FilterInterface;
 use CodeIgniter\HTTP\RequestInterface;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -68,6 +69,13 @@ class AuthFilter implements FilterInterface
                 ->with('error', 'This account is unavailable.');
         }
 
+        $role = db_connect()
+            ->table('roles')
+            ->select('privileges')
+            ->where('id', (int) $user['role_id'])
+            ->get()
+            ->getRowArray();
+
         session()->set([
             'role' => (int) $user['role_id'] === 1 ? 'tenant_admin' : 'tenant_user',
             'role_id' => (int) $user['role_id'],
@@ -77,7 +85,13 @@ class AuthFilter implements FilterInterface
             'name' => $user['fullname'],
             'email' => $user['email'],
             'access_rights' => $user['access_rights'],
+            'role_privileges' => $role['privileges'] ?? null,
         ]);
+
+        $pageAccess = PageAccess::tenantRoutePermission($request->getUri()->getPath(), $request->getMethod());
+        if ($pageAccess !== null && ! PageAccess::can($pageAccess['form_key'], $pageAccess['write'])) {
+            return redirect()->to('/')->with('error', 'You do not have permission to access this page.');
+        }
 
         return null;
     }

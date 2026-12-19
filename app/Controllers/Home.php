@@ -2,6 +2,8 @@
 
 namespace App\Controllers;
 
+use App\Libraries\PageAccess;
+
 class Home extends BaseController
 {
     use TenantContextTrait;
@@ -32,26 +34,8 @@ class Home extends BaseController
             ->countAllResults();
         $loginCount = $database->table('login_logs')->where('tenant_id', $tenantId)->countAllResults();
         $formCount = $database->table('forms')->countAllResults();
-        $canManageUsers = in_array((int) session()->get('role_id'), [1, 4], true);
-        $canViewUsers = $canManageUsers;
-        $accessRights = session()->get('access_rights');
-        if (is_string($accessRights)) {
-            $accessRights = @unserialize($accessRights, ['allowed_classes' => false]);
-        }
-        if (! $canManageUsers && is_array($accessRights)) {
-            foreach ($accessRights as $right) {
-                $right = (array) $right;
-                if (
-                    ($right['form'] ?? '') === 'Manage Users'
-                    && in_array($right['access_right'] ?? '', ['read', 'read/write'], true)
-                ) {
-                    $canViewUsers = true;
-                    if (($right['access_right'] ?? '') === 'read/write') {
-                        $canManageUsers = true;
-                    }
-                }
-            }
-        }
+        $canManageUsers = PageAccess::can('manage_users', true);
+        $canViewUsers = PageAccess::can('manage_users');
 
         return view('tenant/dashboard', [
             'title' => 'Dashboard',

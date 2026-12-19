@@ -8,11 +8,6 @@ $action = $isEdit
 $errors = session()->getFlashdata('errors') ?? [];
 $selectedRole = old('role_id', $user['role_id'] ?? ($roles[0]['id'] ?? ''));
 $oldAccessRights = old('access_rights') ?? [];
-$defaultAccessRight = match ((int) $selectedRole) {
-    1, 2 => 'read/write',
-    3 => 'read',
-    default => 'none',
-};
 ?>
 
 <?= $this->section('content') ?>
@@ -141,12 +136,12 @@ $defaultAccessRight = match ((int) $selectedRole) {
 
                 <hr class="my-4">
                 <h2 class="h5 mb-1">Access rights</h2>
-                <p class="text-secondary small">Choose which forms this user can view or edit.</p>
+                <p class="text-secondary small">Role privileges set the starting access level. You can adjust it for each page.</p>
                 <div class="table-responsive">
                     <table class="table table-sm table-bordered align-middle">
                         <thead class="table-light">
                             <tr>
-                                <th scope="col">Form</th>
+                                <th scope="col">Page</th>
                                 <th scope="col" style="width: 220px">Access</th>
                             </tr>
                         </thead>
@@ -154,8 +149,8 @@ $defaultAccessRight = match ((int) $selectedRole) {
                             <?php foreach ($forms as $form): ?>
                                 <?php
                                 $accessValue = $oldAccessRights[$form['id']]
-                                    ?? $selectedAccessRights[$form['name']]
-                                    ?? $defaultAccessRight;
+                                    ?? $selectedAccessRights[$form['form_key']]
+                                    ?? ($roleDefaults[(int) $selectedRole][$form['form_key']] ?? 'none');
                                 ?>
                                 <tr>
                                     <td><?= esc($form['name']) ?></td>
@@ -166,6 +161,7 @@ $defaultAccessRight = match ((int) $selectedRole) {
                                         <select
                                             class="form-select form-select-sm access-right-select"
                                             id="access_right_<?= esc($form['id']) ?>"
+                                            data-form-key="<?= esc($form['form_key']) ?>"
                                             name="access_rights[<?= esc($form['id']) ?>]"
                                         >
                                             <option value="none" <?= $accessValue === 'none' ? 'selected' : '' ?>>No access</option>
@@ -192,16 +188,11 @@ $defaultAccessRight = match ((int) $selectedRole) {
     </div>
     <script>
         const roleSelect = document.getElementById('role_id');
+        const roleDefaults = <?= json_encode($roleDefaults, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
         roleSelect.addEventListener('change', () => {
             const roleId = Number(roleSelect.value);
-            const access = roleId === 1 || roleId === 2
-                ? 'read/write'
-                : roleId === 3
-                    ? 'read'
-                    : 'none';
-
             document.querySelectorAll('.access-right-select').forEach((select) => {
-                select.value = access;
+                select.value = roleDefaults[roleId]?.[select.dataset.formKey] ?? 'none';
             });
         });
     </script>

@@ -12,4 +12,5 @@
 !/writable/uploads/index.html
 /writable/debugbar/*
 !/writable/debugbar/index.html
+/writable/backups/
 /.phpunit.cache/

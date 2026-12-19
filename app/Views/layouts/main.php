@@ -20,27 +20,20 @@
 </head>
 <body class="layout-fixed sidebar-expand-lg">
     <?php
-    $layoutRights = session()->get('access_rights');
-    if (is_string($layoutRights)) {
-        $layoutRights = @unserialize($layoutRights, ['allowed_classes' => false]);
-    }
-    $canViewUsers = session()->get('role') === 'superadmin'
-        || in_array((int) session()->get('role_id'), [1, 4], true);
     $isSuperAdmin = session()->get('role') === 'superadmin';
-    $canManageClinicProfile = $isSuperAdmin || session()->get('role') === 'tenant_admin';
-    $activeTenantId = $isSuperAdmin ? (int) session()->get('active_tenant_id') : 0;
-    if (! $canViewUsers && is_array($layoutRights)) {
-        foreach ($layoutRights as $layoutRight) {
-            $layoutRight = (array) $layoutRight;
-            if (
-                ($layoutRight['form'] ?? '') === 'Manage Users'
-                && in_array($layoutRight['access_right'] ?? '', ['read', 'read/write'], true)
-            ) {
-                $canViewUsers = true;
-                break;
-            }
-        }
+    $canPage = static fn (string $key): bool => \App\Libraries\PageAccess::can($key);
+    $canViewUsers = $canPage('manage_users');
+    $patientPages = ['patients', 'appointments', 'patient_queues', 'patient_encounters'];
+    $clinicPages = ['clinic_profile', 'clinic_branches', 'doctor_profiles', 'clinic_services', 'appointment_types', 'clinic_schedules', 'clinic_holidays'];
+    $showPatientCare = false;
+    foreach ($patientPages as $pageKey) {
+        $showPatientCare = $showPatientCare || $canPage($pageKey);
     }
+    $showClinicConfiguration = false;
+    foreach ($clinicPages as $pageKey) {
+        $showClinicConfiguration = $showClinicConfiguration || $canPage($pageKey);
+    }
+    $activeTenantId = $isSuperAdmin ? (int) session()->get('active_tenant_id') : 0;
     ?>
     <div class="app-wrapper">
         <nav class="app-header navbar navbar-expand bg-white">
@@ -91,20 +84,22 @@
                                     <i class="nav-icon fa-solid fa-gauge"></i><p>Overview</p>
                                 </a>
                             </li>
-                            <li class="nav-header text-white-50">PATIENT CARE</li>
-                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patients') ?>"><i class="nav-icon fa-solid fa-hospital-user"></i><p>Patients</p></a></li>
-                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li>
-                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li>
-                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li>
-                            <?php if ($canManageClinicProfile): ?>
+                            <?php if ($showPatientCare): ?>
+                                <li class="nav-header text-white-50">PATIENT CARE</li>
+                                <?php if ($canPage('patients')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patients') ?>"><i class="nav-icon fa-solid fa-hospital-user"></i><p>Patients</p></a></li><?php endif ?>
+                                <?php if ($canPage('appointments')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li><?php endif ?>
+                                <?php if ($canPage('patient_queues')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li><?php endif ?>
+                                <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li><?php endif ?>
+                            <?php endif ?>
+                            <?php if ($showClinicConfiguration): ?>
                                 <li class="nav-header text-white-50">CLINIC CONFIGURATION</li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>"><i class="nav-icon fa-solid fa-house-medical"></i><p>Clinic profile</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>"><i class="nav-icon fa-solid fa-code-branch"></i><p>Clinic branches</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>"><i class="nav-icon fa-solid fa-user-doctor"></i><p>Doctor profiles</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>"><i class="nav-icon fa-solid fa-briefcase-medical"></i><p>Clinic services</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointment types</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>"><i class="nav-icon fa-solid fa-clock"></i><p>Clinic schedules</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>"><i class="nav-icon fa-solid fa-calendar-days"></i><p>Clinic holidays</p></a></li>
+                                <?php if ($canPage('clinic_profile')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>"><i class="nav-icon fa-solid fa-house-medical"></i><p>Clinic profile</p></a></li><?php endif ?>
+                                <?php if ($canPage('clinic_branches')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>"><i class="nav-icon fa-solid fa-code-branch"></i><p>Clinic branches</p></a></li><?php endif ?>
+                                <?php if ($canPage('doctor_profiles')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>"><i class="nav-icon fa-solid fa-user-doctor"></i><p>Doctor profiles</p></a></li><?php endif ?>
+                                <?php if ($canPage('clinic_services')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>"><i class="nav-icon fa-solid fa-briefcase-medical"></i><p>Clinic services</p></a></li><?php endif ?>
+                                <?php if ($canPage('appointment_types')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointment types</p></a></li><?php endif ?>
+                                <?php if ($canPage('clinic_schedules')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>"><i class="nav-icon fa-solid fa-clock"></i><p>Clinic schedules</p></a></li><?php endif ?>
+                                <?php if ($canPage('clinic_holidays')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>"><i class="nav-icon fa-solid fa-calendar-days"></i><p>Clinic holidays</p></a></li><?php endif ?>
                             <?php endif ?>
                             <?php if ($canViewUsers): ?>
                                 <li class="nav-header text-white-50">ACCESS MANAGEMENT</li>
@@ -114,19 +109,23 @@
                             <?php if ($activeTenantId > 0): ?>
                                 <li class="nav-header text-white-50">ACTIVE TENANT</li>
                                 <?php if ($canViewUsers): ?><li class="nav-header text-white-50">ACCESS MANAGEMENT</li><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Tenant users</p></a></li><?php endif ?>
-                                <li class="nav-header text-white-50">PATIENT CARE</li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patients') ?>"><i class="nav-icon fa-solid fa-hospital-user"></i><p>Patients</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li>
-                                <li class="nav-header text-white-50">CLINIC CONFIGURATION</li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>"><i class="nav-icon fa-solid fa-house-medical"></i><p>Clinic profile</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>"><i class="nav-icon fa-solid fa-code-branch"></i><p>Clinic branches</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>"><i class="nav-icon fa-solid fa-user-doctor"></i><p>Doctor profiles</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>"><i class="nav-icon fa-solid fa-briefcase-medical"></i><p>Clinic services</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointment types</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>"><i class="nav-icon fa-solid fa-clock"></i><p>Clinic schedules</p></a></li>
-                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>"><i class="nav-icon fa-solid fa-calendar-days"></i><p>Clinic holidays</p></a></li>
+                                <?php if ($showPatientCare): ?>
+                                    <li class="nav-header text-white-50">PATIENT CARE</li>
+                                    <?php if ($canPage('patients')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patients') ?>"><i class="nav-icon fa-solid fa-hospital-user"></i><p>Patients</p></a></li><?php endif ?>
+                                    <?php if ($canPage('appointments')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li><?php endif ?>
+                                    <?php if ($canPage('patient_queues')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li><?php endif ?>
+                                    <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li><?php endif ?>
+                                <?php endif ?>
+                                <?php if ($showClinicConfiguration): ?>
+                                    <li class="nav-header text-white-50">CLINIC CONFIGURATION</li>
+                                    <?php if ($canPage('clinic_profile')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>"><i class="nav-icon fa-solid fa-house-medical"></i><p>Clinic profile</p></a></li><?php endif ?>
+                                    <?php if ($canPage('clinic_branches')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>"><i class="nav-icon fa-solid fa-code-branch"></i><p>Clinic branches</p></a></li><?php endif ?>
+                                    <?php if ($canPage('doctor_profiles')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>"><i class="nav-icon fa-solid fa-user-doctor"></i><p>Doctor profiles</p></a></li><?php endif ?>
+                                    <?php if ($canPage('clinic_services')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>"><i class="nav-icon fa-solid fa-briefcase-medical"></i><p>Clinic services</p></a></li><?php endif ?>
+                                    <?php if ($canPage('appointment_types')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointment types</p></a></li><?php endif ?>
+                                    <?php if ($canPage('clinic_schedules')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>"><i class="nav-icon fa-solid fa-clock"></i><p>Clinic schedules</p></a></li><?php endif ?>
+                                    <?php if ($canPage('clinic_holidays')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>"><i class="nav-icon fa-solid fa-calendar-days"></i><p>Clinic holidays</p></a></li><?php endif ?>
+                                <?php endif ?>
                             <?php endif ?>
                             <li class="nav-header text-white-50">PLATFORM ADMINISTRATION</li>
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin') ?>"><i class="nav-icon fa-solid fa-gauge-high"></i><p>Platform dashboard</p></a></li>
