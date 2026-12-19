@@ -109,6 +109,7 @@ $routes->group('superadmin', ['filter' => 'superadmin'], static function ($route
 
     $routes->get('tenants/(:num)/patients', 'Patients::indexForTenant/$1');
     $routes->get('tenants/(:num)/patients/(:num)', 'Patients::showForTenant/$1/$2');
+    $routes->get('tenants/(:num)/patients/(:num)/timeline', 'Patients::timelineForTenant/$1/$2');
     $routes->get('tenants/(:num)/patients/new', 'Patients::newForTenant/$1');
     $routes->post('tenants/(:num)/patients', 'Patients::createForTenant/$1');
     $routes->get('tenants/(:num)/patients/(:num)/edit', 'Patients::editForTenant/$1/$2');
@@ -249,6 +250,7 @@ $routes->group('tenant', ['filter' => 'auth'], static function ($routes): void {
 
     $routes->get('patients', 'Patients::index');
     $routes->get('patients/(:num)', 'Patients::show/$1');
+    $routes->get('patients/(:num)/timeline', 'Patients::timeline/$1');
     $routes->get('patients/new', 'Patients::new');
     $routes->post('patients', 'Patients::create');
     $routes->get('patients/(:num)/edit', 'Patients::edit/$1');

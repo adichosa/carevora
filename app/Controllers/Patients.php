@@ -6,6 +6,7 @@ use App\Models\PatientModel;
 use App\Models\PatientDocumentModel;
 use App\Models\PatientConsentModel;
 use App\Models\AppointmentModel;
+use App\Libraries\PatientTimelineService;
 use Throwable;
 
 class Patients extends BaseController
@@ -19,6 +20,7 @@ class Patients extends BaseController
     public function updateForTenant(int $tenantId, int $patientId) { return $this->update($patientId, $tenantId); }
     public function toggleForTenant(int $tenantId, int $patientId) { return $this->toggle($patientId, $tenantId); }
     public function showForTenant(int $tenantId, int $patientId) { return $this->show($patientId, $tenantId); }
+    public function timelineForTenant(int $tenantId, int $patientId) { return $this->timeline($patientId, $tenantId); }
 
     public function index(?int $requestedTenantId = null)
     {
@@ -83,6 +85,25 @@ class Patients extends BaseController
             'appointmentsRouteBase' => str_replace('/patients', '/appointments', $context['routeBase']),
             'patientQueuesRouteBase' => str_replace('/patients', '/patient-queues', $context['routeBase']),
         ]);
+    }
+
+    public function timeline(int $patientId, ?int $requestedTenantId = null)
+    {
+        $context = $this->tenantContext($requestedTenantId);
+        if (! $context) return redirect()->to('/')->with('error', 'You do not have access to patient records.');
+        $patient = (new PatientModel())->where('tenant_id', $context['tenantId'])->find($patientId);
+        if (! $patient) throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound('Patient not found.');
+
+        $filter = trim((string) $this->request->getGet('type'));
+        $allowed = ['consultations', 'diagnoses', 'procedures'];
+        if (! in_array($filter, $allowed, true)) $filter = '';
+        $events = (new PatientTimelineService())->events($context['tenantId'], $patientId, $context['routeBase']);
+        if ($filter !== '') {
+            $types = ['consultations' => ['appointment', 'encounter', 'vital_signs'], 'diagnoses' => ['diagnosis'], 'procedures' => ['procedure']];
+            $events = array_values(array_filter($events, static fn (array $event): bool => in_array($event['type'], $types[$filter], true)));
+        }
+        return view('patients/timeline', ['title' => 'Medical timeline · ' . $patient['patient_no'], 'patient' => $patient,
+            'events' => $events, 'filter' => $filter, 'routeBase' => $context['routeBase']]);
     }
 
     public function new(?int $requestedTenantId = null)
