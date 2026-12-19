@@ -23,7 +23,7 @@
     $isSuperAdmin = session()->get('role') === 'superadmin';
     $canPage = static fn (string $key): bool => \App\Libraries\PageAccess::can($key);
     $canViewUsers = $canPage('manage_users');
-    $patientPages = ['patients', 'appointments', 'patient_queues', 'patient_encounters'];
+    $patientPages = ['patients', 'appointments', 'patient_queues', 'patient_encounters', 'patient_followups'];
     $clinicPages = ['clinic_profile', 'clinic_branches', 'doctor_profiles', 'clinic_services', 'appointment_types', 'clinic_schedules', 'clinic_holidays'];
     $showPatientCare = false;
     foreach ($patientPages as $pageKey) {
@@ -90,6 +90,7 @@
                                 <?php if ($canPage('appointments')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li><?php endif ?>
                                 <?php if ($canPage('patient_queues')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li><?php endif ?>
                                 <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li><?php endif ?>
+                                <?php if ($canPage('patient_followups')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-followups') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Patient follow-ups</p></a></li><?php endif ?>
                             <?php endif ?>
                             <?php if ($showClinicConfiguration): ?>
                                 <li class="nav-header text-white-50">CLINIC CONFIGURATION</li>
@@ -115,6 +116,7 @@
                                     <?php if ($canPage('appointments')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li><?php endif ?>
                                     <?php if ($canPage('patient_queues')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li><?php endif ?>
                                     <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li><?php endif ?>
+                                    <?php if ($canPage('patient_followups')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-followups') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Patient follow-ups</p></a></li><?php endif ?>
                                 <?php endif ?>
                                 <?php if ($showClinicConfiguration): ?>
                                     <li class="nav-header text-white-50">CLINIC CONFIGURATION</li>

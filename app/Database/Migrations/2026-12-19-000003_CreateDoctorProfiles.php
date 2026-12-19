@@ -27,6 +27,7 @@ class CreateDoctorProfiles extends Migration
             'updated_at' => ['type' => 'DATETIME', 'null' => true],
         ]);
         $this->forge->addKey('id', true);
+        $this->forge->addUniqueKey(['tenant_id', 'id'], 'uq_doctor_profiles_tenant_id');
         $this->forge->addKey('tenant_id');
         $this->forge->addKey('user_id');
         $this->forge->addKey('specialty_id');

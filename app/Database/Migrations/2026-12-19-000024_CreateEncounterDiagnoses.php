@@ -26,6 +26,7 @@ class CreateEncounterDiagnoses extends Migration
             'deleted_at' => ['type' => 'DATETIME', 'null' => true],
         ]);
         $this->forge->addKey('id', true);
+        $this->forge->addUniqueKey(['tenant_id', 'encounter_id', 'id'], 'uq_encounter_diagnoses_scope');
         $this->forge->addKey(['tenant_id', 'encounter_id', 'diagnosis_type'], false, false, 'idx_encounter_diagnoses_type');
         $this->forge->addKey(['tenant_id', 'diagnosis_code'], false, false, 'idx_encounter_diagnoses_code');
         $this->forge->addKey(['tenant_id', 'diagnosis_status'], false, false, 'idx_encounter_diagnoses_status');

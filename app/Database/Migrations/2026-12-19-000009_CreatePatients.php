@@ -36,6 +36,7 @@ class CreatePatients extends Migration
             'updated_at' => ['type' => 'DATETIME', 'null' => true],
         ]);
         $this->forge->addKey('id', true);
+        $this->forge->addUniqueKey(['tenant_id', 'id'], 'uq_patients_tenant_id');
         $this->forge->addUniqueKey(['tenant_id', 'patient_no'], 'uq_patient_no');
         $this->forge->addKey(['tenant_id', 'last_name', 'first_name']);
         $this->forge->addKey(['tenant_id', 'email']);

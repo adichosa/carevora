@@ -83,6 +83,14 @@ $routes->group('superadmin', ['filter' => 'superadmin'], static function ($route
     $routes->post('tenants/(:num)/patient-encounters/(:num)/notes/(:num)/sign', 'PatientEncounters::signNoteForTenant/$1/$2/$3');
     $routes->post('tenants/(:num)/patient-encounters/(:num)/notes/(:num)/amend', 'PatientEncounters::amendNoteForTenant/$1/$2/$3');
     $routes->post('tenants/(:num)/patient-encounters/(:num)/diagnoses', 'PatientEncounters::addDiagnosisForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/treatment-plans', 'PatientEncounters::addTreatmentPlanForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/treatment-plans/(:num)/status', 'PatientEncounters::transitionTreatmentPlanForTenant/$1/$2/$3');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/procedures', 'PatientEncounters::addProcedureForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/procedures/(:num)/status', 'PatientEncounters::transitionProcedureForTenant/$1/$2/$3');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/procedures/(:num)/correct', 'PatientEncounters::correctProcedureForTenant/$1/$2/$3');
+    $routes->get('tenants/(:num)/patient-followups', 'PatientFollowups::indexForTenant/$1');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/followups', 'PatientFollowups::createForEncounterForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-followups/(:num)/status', 'PatientFollowups::transitionForTenant/$1/$2');
     $routes->post('tenants/(:num)/patient-encounters/(:num)/complete', 'PatientEncounters::completeForTenant/$1/$2');
 
     $routes->get('tenants/(:num)/clinic-schedules', 'ClinicSchedules::indexForTenant/$1');
@@ -215,6 +223,14 @@ $routes->group('tenant', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('patient-encounters/(:num)/notes/(:num)/sign', 'PatientEncounters::signNote/$1/$2');
     $routes->post('patient-encounters/(:num)/notes/(:num)/amend', 'PatientEncounters::amendNote/$1/$2');
     $routes->post('patient-encounters/(:num)/diagnoses', 'PatientEncounters::addDiagnosis/$1');
+    $routes->post('patient-encounters/(:num)/treatment-plans', 'PatientEncounters::addTreatmentPlan/$1');
+    $routes->post('patient-encounters/(:num)/treatment-plans/(:num)/status', 'PatientEncounters::transitionTreatmentPlan/$1/$2');
+    $routes->post('patient-encounters/(:num)/procedures', 'PatientEncounters::addProcedure/$1');
+    $routes->post('patient-encounters/(:num)/procedures/(:num)/status', 'PatientEncounters::transitionProcedure/$1/$2');
+    $routes->post('patient-encounters/(:num)/procedures/(:num)/correct', 'PatientEncounters::correctProcedure/$1/$2');
+    $routes->get('patient-followups', 'PatientFollowups::index');
+    $routes->post('patient-encounters/(:num)/followups', 'PatientFollowups::createForEncounter/$1');
+    $routes->post('patient-followups/(:num)/status', 'PatientFollowups::transition/$1');
     $routes->post('patient-encounters/(:num)/complete', 'PatientEncounters::complete/$1');
 
     $routes->get('clinic-schedules', 'ClinicSchedules::index');

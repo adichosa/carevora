@@ -4,6 +4,8 @@ namespace App\Controllers;
 
 use App\Models\PatientClinicalNoteModel;
 use App\Models\EncounterDiagnosisModel;
+use App\Models\EncounterTreatmentPlanModel;
+use App\Models\EncounterMedicalProcedureModel;
 use App\Models\PatientEncounterModel;
 use App\Models\PatientVitalSignModel;
 use App\Models\DoctorProfileModel;
@@ -27,6 +29,11 @@ class PatientEncounters extends BaseController
     public function amendNoteForTenant(int $tenantId, int $id, int $noteId) { return $this->amendNote($id, $noteId, $tenantId); }
     public function completeForTenant(int $tenantId, int $id) { return $this->complete($id, $tenantId); }
     public function addDiagnosisForTenant(int $tenantId, int $id) { return $this->addDiagnosis($id, $tenantId); }
+    public function addTreatmentPlanForTenant(int $tenantId, int $id) { return $this->addTreatmentPlan($id, $tenantId); }
+    public function transitionTreatmentPlanForTenant(int $tenantId, int $id, int $planId) { return $this->transitionTreatmentPlan($id, $planId, $tenantId); }
+    public function addProcedureForTenant(int $tenantId, int $id) { return $this->addProcedure($id, $tenantId); }
+    public function transitionProcedureForTenant(int $tenantId, int $id, int $procedureId) { return $this->transitionProcedure($id, $procedureId, $tenantId); }
+    public function correctProcedureForTenant(int $tenantId, int $id, int $procedureId) { return $this->correctProcedure($id, $procedureId, $tenantId); }
 
     public function index(?int $requestedTenantId = null)
     {
@@ -68,6 +75,36 @@ class PatientEncounters extends BaseController
         $notes = (new PatientClinicalNoteModel())->where('tenant_id', $context['tenantId'])->where('encounter_id', $id)->orderBy('created_at', 'DESC')->findAll();
         $diagnoses = (new EncounterDiagnosisModel())->where('tenant_id', $context['tenantId'])->where('encounter_id', $id)
             ->orderBy('diagnosis_type', 'ASC')->orderBy('created_at', 'ASC')->findAll();
+        $plans = $db->table('encounter_treatment_plans p')->select('p.*, d.diagnosis_name')
+            ->join('encounter_diagnoses d', 'd.id = p.diagnosis_id AND d.tenant_id = p.tenant_id AND d.encounter_id = p.encounter_id', 'left')
+            ->where('p.tenant_id', $context['tenantId'])->where('p.encounter_id', $id)->where('p.deleted_at', null)
+            ->orderBy('p.created_at', 'DESC')->get()->getResultArray();
+        $procedures = $db->table('encounter_medical_procedures p')->select('p.*, d.diagnosis_name, tp.plan_title, performer.first_name AS performer_first_name, performer.last_name AS performer_last_name, assistant.first_name AS assistant_first_name, assistant.last_name AS assistant_last_name')
+            ->join('encounter_diagnoses d', 'd.id = p.diagnosis_id AND d.tenant_id = p.tenant_id AND d.encounter_id = p.encounter_id', 'left')
+            ->join('encounter_treatment_plans tp', 'tp.id = p.treatment_plan_id AND tp.tenant_id = p.tenant_id AND tp.encounter_id = p.encounter_id', 'left')
+            ->join('doctor_profiles performer', 'performer.id = p.performed_by AND performer.tenant_id = p.tenant_id', 'left')
+            ->join('doctor_profiles assistant', 'assistant.id = p.assisted_by AND assistant.tenant_id = p.tenant_id', 'left')
+            ->where('p.tenant_id', $context['tenantId'])->where('p.encounter_id', $id)->where('p.deleted_at', null)
+            ->orderBy('p.created_at', 'DESC')->get()->getResultArray();
+        $procedureRevisions = $db->table('encounter_medical_procedure_revisions r')->select('r.*, users.fullname AS corrected_by_name')
+            ->join('users', 'users.id = r.corrected_by', 'left')->where('r.tenant_id', $context['tenantId'])->where('r.encounter_id', $id)
+            ->orderBy('r.revision_number', 'DESC')->get()->getResultArray();
+        $followups = $db->table('patient_followups f')->select("f.*, a.status AS appointment_status, a.appointment_no, CASE WHEN f.status = 'pending' AND f.recommended_date < CURDATE() THEN 'overdue' WHEN f.status = 'scheduled' AND a.status = 'no_show' THEN 'missed' ELSE f.status END AS display_status")
+            ->join('appointments a', 'a.id = f.appointment_id AND a.tenant_id = f.tenant_id', 'left')
+            ->where('f.tenant_id', $context['tenantId'])->where('f.encounter_id', $id)->where('f.deleted_at', null)
+            ->orderBy('f.recommended_date', 'ASC')->get()->getResultArray();
+        $followupAppointments = $db->table('appointments')->where('tenant_id', $context['tenantId'])->where('patient_id', $encounter['patient_id'])
+            ->where('doctor_id', $encounter['doctor_id'])->where('branch_id', $encounter['branch_id'])->whereIn('status', ['pending', 'confirmed'])->where('appointment_date >=', date('Y-m-d'))
+            ->orderBy('appointment_date')->orderBy('start_time')->get()->getResultArray();
+        $followupEncounters = $db->table('patient_encounters')->select('patient_encounters.*, appointments.appointment_no')
+            ->join('appointments', 'appointments.id = patient_encounters.appointment_id AND appointments.tenant_id = patient_encounters.tenant_id')
+            ->where('patient_encounters.tenant_id', $context['tenantId'])->where('patient_encounters.patient_id', $encounter['patient_id'])
+            ->where('patient_encounters.doctor_id', $encounter['doctor_id'])->where('patient_encounters.branch_id', $encounter['branch_id'])
+            ->where('patient_encounters.status', 'completed')->where('patient_encounters.id !=', $id)
+            ->orderBy('patient_encounters.encounter_date', 'DESC')->get()->getResultArray();
+        $followupLogs = $db->table('patient_followup_logs l')->select('l.*, users.fullname AS performed_by_name')
+            ->join('users', 'users.id = l.performed_by', 'left')->join('patient_followups f', 'f.id = l.followup_id AND f.tenant_id = l.tenant_id')
+            ->where('l.tenant_id', $context['tenantId'])->where('f.encounter_id', $id)->orderBy('l.performed_at', 'DESC')->get()->getResultArray();
         $logs = $db->table('patient_encounter_logs')->select('patient_encounter_logs.*, users.fullname AS performed_by_name')
             ->join('users', 'users.id = patient_encounter_logs.performed_by', 'left')
             ->where('patient_encounter_logs.tenant_id', $context['tenantId'])->where('patient_encounter_logs.encounter_id', $id)
@@ -78,10 +115,17 @@ class PatientEncounters extends BaseController
         $allergies = $db->table('patient_allergies')->where('tenant_id', $context['tenantId'])->where('patient_id', $encounter['patient_id'])->where('status', 'active')->where('deleted_at', null)->orderBy('allergen')->get()->getResultArray();
         return view('patient_encounters/show', [
             'title' => $encounter['encounter_no'], 'encounter' => $encounter, 'vitals' => $vitals,
-            'notes' => $notes, 'diagnoses' => $diagnoses, 'canManageDiagnoses' => $clinician !== null
+            'notes' => $notes, 'diagnoses' => $diagnoses, 'treatmentPlans' => $plans, 'canManageDiagnoses' => $clinician !== null
                 && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
             'logs' => $logs, 'doctors' => $doctors, 'history' => $history,
             'allergies' => $allergies, 'routeBase' => $context['routeBase'],
+            'canManageTreatmentPlans' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
+            'procedures' => $procedures, 'canManageProcedures' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
+            'canCorrectProcedures' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && in_array($encounter['status'], ['in_progress', 'completed'], true),
+            'procedureRevisions' => $procedureRevisions,
+            'followups' => $followups, 'followupAppointments' => $followupAppointments, 'followupEncounters' => $followupEncounters,
+            'followupLogs' => $followupLogs,
+            'canManageFollowups' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && in_array($encounter['status'], ['in_progress', 'completed'], true),
         ]);
     }
 
@@ -346,6 +390,235 @@ class PatientEncounters extends BaseController
         return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Diagnosis recorded.');
     }
 
+    public function addTreatmentPlan(int $id, ?int $requestedTenantId = null)
+    {
+        $context = $this->context($requestedTenantId);
+        if (! $context) return redirect()->to('/')->with('error', 'You do not have access to patient encounters.');
+        $tenantId = $context['tenantId'];
+        $encounter = (new PatientEncounterModel())->where('tenant_id', $tenantId)->find($id);
+        $clinician = $this->authorizedClinician($tenantId);
+        if (! $encounter || $encounter['status'] !== 'in_progress') return redirect()->back()->with('error', 'Treatment plans can only be added to an active encounter.');
+        if (! $clinician || (int) $clinician['id'] !== (int) ($encounter['doctor_id'] ?? 0)) return redirect()->back()->with('error', 'Only the active clinician assigned to this encounter can manage treatment plans.');
+
+        $title = trim((string) $this->request->getPost('plan_title'));
+        $description = trim((string) $this->request->getPost('treatment_description'));
+        $objective = trim((string) $this->request->getPost('treatment_objective'));
+        $instructions = trim((string) $this->request->getPost('patient_instructions'));
+        $outcome = trim((string) $this->request->getPost('expected_outcome'));
+        $type = (string) $this->request->getPost('treatment_type');
+        $priority = (string) $this->request->getPost('priority');
+        $startDate = trim((string) $this->request->getPost('start_date'));
+        $endDate = trim((string) $this->request->getPost('end_date'));
+        $diagnosisRaw = trim((string) $this->request->getPost('diagnosis_id'));
+        $diagnosisId = $diagnosisRaw === '' ? null : (int) $diagnosisRaw;
+        $types = ['medication', 'procedure', 'therapy', 'lifestyle', 'monitoring', 'referral', 'other'];
+        $errors = [];
+        if ($title === '' || strlen($title) > 255) $errors[] = 'Plan title is required and must be 255 characters or fewer.';
+        if ($description === '' || strlen($description) > 65535) $errors[] = 'Treatment description is required.';
+        foreach ([$objective, $instructions, $outcome] as $value) if (strlen($value) > 65535) $errors[] = 'Treatment plan text fields must be 65535 characters or fewer.';
+        if (! in_array($type, $types, true)) $errors[] = 'Choose a valid treatment type.';
+        if (! in_array($priority, ['routine', 'urgent', 'immediate'], true)) $errors[] = 'Choose a valid priority.';
+        if (($startDate !== '' && ! $this->validDate($startDate)) || ($endDate !== '' && ! $this->validDate($endDate))) $errors[] = 'Enter valid treatment dates.';
+        if ($startDate !== '' && $endDate !== '' && $endDate < $startDate) $errors[] = 'End date cannot precede the start date.';
+        if ($diagnosisRaw !== '' && $diagnosisId <= 0) $errors[] = 'Choose a valid encounter diagnosis or leave it blank.';
+        if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
+
+        $db = db_connect(); $db->transBegin();
+        try {
+            $locked = $db->query('SELECT id, patient_id, doctor_id, status FROM patient_encounters WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tenantId, $id])->getRowArray();
+            if (! $locked || $locked['status'] !== 'in_progress' || (int) $locked['doctor_id'] !== (int) $clinician['id']) throw new \RuntimeException('Encounter is finalized or no longer assigned to this clinician.');
+            if ($diagnosisId !== null && ! $db->table('encounter_diagnoses')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('id', $diagnosisId)->where('deleted_at', null)->countAllResults()) throw new \RuntimeException('The selected diagnosis does not belong to this encounter.');
+            $now = date('Y-m-d H:i:s');
+            $planId = (new EncounterTreatmentPlanModel())->insert([
+                'tenant_id' => $tenantId, 'encounter_id' => $id, 'patient_id' => $locked['patient_id'], 'diagnosis_id' => $diagnosisId,
+                'plan_title' => $title, 'treatment_objective' => $objective ?: null, 'treatment_description' => $description,
+                'patient_instructions' => $instructions ?: null, 'expected_outcome' => $outcome ?: null,
+                'treatment_type' => $type, 'priority' => $priority, 'status' => 'draft', 'start_date' => $startDate ?: null,
+                'end_date' => $endDate ?: null, 'created_by' => session()->get('user_id'),
+            ]);
+            if (! $planId) throw new \RuntimeException('Could not save treatment plan.');
+            $this->logEncounter($tenantId, $id, 'in_progress', 'treatment_plan_created', 'Treatment plan added as draft: ' . $title . '.', $now);
+            if (! $db->transStatus()) throw new \RuntimeException('Could not record treatment plan audit history.');
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback();
+            log_message('error', 'Encounter treatment plan create failed: {message}', ['message' => $exception->getMessage()]);
+            return redirect()->back()->withInput()->with('error', 'Treatment plan could not be saved. Check that its diagnosis belongs to this encounter and retry.');
+        }
+        return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Treatment plan saved as draft.');
+    }
+
+    public function transitionTreatmentPlan(int $id, int $planId, ?int $requestedTenantId = null)
+    {
+        $context = $this->context($requestedTenantId);
+        if (! $context) return redirect()->to('/')->with('error', 'You do not have access to patient encounters.');
+        $tenantId = $context['tenantId']; $clinician = $this->authorizedClinician($tenantId);
+        $next = (string) $this->request->getPost('status');
+        $completion = trim((string) $this->request->getPost('completion_notes'));
+        $reason = trim((string) $this->request->getPost('discontinuation_reason'));
+        if (! in_array($next, ['active', 'completed', 'discontinued'], true)) return redirect()->back()->with('error', 'Choose a valid treatment plan status.');
+        $db = db_connect(); $db->transBegin();
+        try {
+            $encounter = $db->query('SELECT id, patient_id, doctor_id, status FROM patient_encounters WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tenantId, $id])->getRowArray();
+            if (! $encounter || $encounter['status'] !== 'in_progress' || ! $clinician || (int) $encounter['doctor_id'] !== (int) $clinician['id']) throw new \RuntimeException('Encounter finalized or clinician unauthorized.');
+            $plan = $db->table('encounter_treatment_plans')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('patient_id', $encounter['patient_id'])->where('id', $planId)->where('deleted_at', null)->get()->getRowArray();
+            if (! $plan || in_array($plan['status'], ['completed', 'discontinued'], true)) throw new \RuntimeException('Plan does not exist or is already closed.');
+            if ($next === 'completed' && $completion === '') throw new \RuntimeException('Completion details are required.');
+            if ($next === 'discontinued' && $reason === '') throw new \RuntimeException('A discontinuation reason is required.');
+            if (strlen($completion) > 65535 || strlen($reason) > 65535) throw new \RuntimeException('Status details are too long.');
+            $now = date('Y-m-d H:i:s');
+            $changes = ['status' => $next, 'updated_by' => session()->get('user_id'), 'updated_at' => $now];
+            if ($next === 'completed') $changes += ['completion_notes' => $completion, 'completed_at' => $now, 'completed_by' => session()->get('user_id')];
+            if ($next === 'discontinued') $changes['discontinuation_reason'] = $reason;
+            $db->table('encounter_treatment_plans')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('id', $planId)->update($changes);
+            $detail = $next === 'completed' ? ' Completion: ' . $completion : ($next === 'discontinued' ? ' Reason: ' . $reason : '');
+            $this->logEncounter($tenantId, $id, 'in_progress', 'treatment_plan_' . $next, 'Treatment plan ' . $plan['plan_title'] . ' changed from ' . $plan['status'] . ' to ' . $next . '.' . $detail, $now);
+            if (! $db->transStatus()) throw new \RuntimeException('Audit write failed.');
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback(); log_message('error', 'Encounter treatment plan transition failed: {message}', ['message' => $exception->getMessage()]);
+            return redirect()->back()->with('error', 'Treatment plan status could not be changed. Add required details and retry.');
+        }
+        return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Treatment plan status updated.');
+    }
+
+    public function addProcedure(int $id, ?int $requestedTenantId = null)
+    {
+        $context = $this->context($requestedTenantId);
+        if (! $context) return redirect()->to('/')->with('error', 'You do not have access to patient encounters.');
+        $tenantId = $context['tenantId']; $clinician = $this->authorizedClinician($tenantId);
+        $name = trim((string) $this->request->getPost('procedure_name'));
+        $code = trim((string) $this->request->getPost('procedure_code'));
+        $coding = trim((string) $this->request->getPost('coding_system'));
+        $type = (string) $this->request->getPost('procedure_type');
+        $priority = (string) $this->request->getPost('priority');
+        $description = trim((string) $this->request->getPost('procedure_description'));
+        $indication = trim((string) $this->request->getPost('clinical_indication'));
+        $notes = trim((string) $this->request->getPost('notes'));
+        $diagnosisRaw = trim((string) $this->request->getPost('diagnosis_id'));
+        $planRaw = trim((string) $this->request->getPost('treatment_plan_id'));
+        $diagnosisId = $diagnosisRaw === '' ? null : (int) $diagnosisRaw;
+        $planId = $planRaw === '' ? null : (int) $planRaw;
+        $errors = [];
+        if ($name === '' || strlen($name) > 255) $errors[] = 'Procedure name is required and must be 255 characters or fewer.';
+        if (strlen($code) > 30 || strlen($coding) > 30) $errors[] = 'Procedure code and coding system must be 30 characters or fewer.';
+        if (! in_array($type, ['diagnostic', 'therapeutic', 'surgical', 'preventive', 'rehabilitative', 'other'], true)) $errors[] = 'Choose a valid procedure type.';
+        if (! in_array($priority, ['routine', 'urgent', 'immediate'], true)) $errors[] = 'Choose a valid priority.';
+        foreach ([$description, $indication, $notes] as $value) if (strlen($value) > 65535) $errors[] = 'Procedure text fields are too long.';
+        if (($diagnosisRaw !== '' && $diagnosisId <= 0) || ($planRaw !== '' && $planId <= 0)) $errors[] = 'Choose valid linked clinical records or leave them blank.';
+        if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
+        $db = db_connect(); $db->transBegin();
+        try {
+            $encounter = $db->query('SELECT id, patient_id, doctor_id, status FROM patient_encounters WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tenantId, $id])->getRowArray();
+            if (! $encounter || $encounter['status'] !== 'in_progress' || ! $clinician || (int) $encounter['doctor_id'] !== (int) $clinician['id']) throw new \RuntimeException('Encounter finalized or clinician unauthorized.');
+            if ($diagnosisId !== null && ! $db->table('encounter_diagnoses')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('id', $diagnosisId)->where('deleted_at', null)->countAllResults()) throw new \RuntimeException('Diagnosis does not belong to this encounter.');
+            if ($planId !== null && ! $db->table('encounter_treatment_plans')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('patient_id', $encounter['patient_id'])->where('id', $planId)->where('deleted_at', null)->countAllResults()) throw new \RuntimeException('Treatment plan does not belong to this encounter and patient.');
+            $procedureId = (new EncounterMedicalProcedureModel())->insert([
+                'tenant_id' => $tenantId, 'encounter_id' => $id, 'patient_id' => $encounter['patient_id'],
+                'diagnosis_id' => $diagnosisId, 'treatment_plan_id' => $planId, 'procedure_code' => $code ?: null,
+                'procedure_name' => $name, 'coding_system' => $coding ?: null, 'procedure_type' => $type,
+                'procedure_description' => $description ?: null, 'clinical_indication' => $indication ?: null,
+                'notes' => $notes ?: null, 'priority' => $priority, 'status' => 'planned',
+                'created_by' => session()->get('user_id'),
+            ]);
+            if (! $procedureId) throw new \RuntimeException('Could not save procedure.');
+            $this->logEncounter($tenantId, $id, 'in_progress', 'procedure_planned', 'Procedure planned: ' . $name . '.', date('Y-m-d H:i:s'));
+            if (! $db->transStatus()) throw new \RuntimeException('Could not record procedure audit event.');
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback(); log_message('error', 'Encounter procedure create failed: {message}', ['message' => $exception->getMessage()]);
+            return redirect()->back()->withInput()->with('error', 'Procedure could not be saved. Verify linked diagnosis or treatment plan and retry.');
+        }
+        return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Procedure planned.');
+    }
+
+    public function transitionProcedure(int $id, int $procedureId, ?int $requestedTenantId = null)
+    {
+        $context = $this->context($requestedTenantId);
+        if (! $context) return redirect()->to('/')->with('error', 'You do not have access to patient encounters.');
+        $tenantId = $context['tenantId']; $clinician = $this->authorizedClinician($tenantId);
+        $next = (string) $this->request->getPost('status');
+        $db = db_connect(); $db->transBegin();
+        try {
+            $encounter = $db->query('SELECT id, doctor_id, status FROM patient_encounters WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tenantId, $id])->getRowArray();
+            if (! $encounter || $encounter['status'] !== 'in_progress' || ! $clinician || (int) $encounter['doctor_id'] !== (int) $clinician['id']) throw new \RuntimeException('Encounter finalized or clinician unauthorized.');
+            $procedure = $db->table('encounter_medical_procedures')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('id', $procedureId)->where('deleted_at', null)->get()->getRowArray();
+            if (! $procedure) throw new \RuntimeException('Procedure not found.');
+            $valid = ['planned' => ['scheduled', 'in_progress', 'cancelled', 'not_performed'], 'scheduled' => ['in_progress', 'cancelled', 'not_performed'], 'in_progress' => ['completed', 'cancelled', 'not_performed']];
+            if (! in_array($next, $valid[$procedure['status']] ?? [], true)) throw new \RuntimeException('Invalid procedure status transition.');
+            $now = date('Y-m-d H:i:s'); $changes = ['status' => $next, 'updated_by' => session()->get('user_id'), 'updated_at' => $now];
+            if ($next === 'scheduled') {
+                $scheduled = trim((string) $this->request->getPost('scheduled_at'));
+                $scheduled = str_replace('T', ' ', $scheduled);
+                if (! $this->validDateTime($scheduled)) throw new \RuntimeException('Enter a valid scheduled time.');
+                $changes['scheduled_at'] = $scheduled . (strlen($scheduled) === 16 ? ':00' : '');
+            }
+            if ($next === 'in_progress') {
+                if ($procedure['scheduled_at'] && $now < $procedure['scheduled_at']) throw new \RuntimeException('A scheduled procedure cannot start before its scheduled time.');
+                $changes['started_at'] = $now;
+            }
+            if ($next === 'completed') {
+                if (! $procedure['started_at']) throw new \RuntimeException('Start the procedure before completing it.');
+                if ($now < $procedure['started_at'] || ($procedure['scheduled_at'] && $procedure['started_at'] < $procedure['scheduled_at'])) throw new \RuntimeException('Procedure timestamps must be chronological.');
+                $findings = trim((string) $this->request->getPost('procedure_findings'));
+                $outcome = trim((string) $this->request->getPost('procedure_outcome'));
+                $complications = trim((string) $this->request->getPost('complications'));
+                $instructions = trim((string) $this->request->getPost('post_procedure_instructions'));
+                foreach ([$findings, $outcome, $complications, $instructions] as $value) if (strlen($value) > 65535) throw new \RuntimeException('Procedure outcome text is too long.');
+                $changes += ['completed_at' => $now, 'performed_by' => $clinician['id'], 'procedure_findings' => $findings ?: null,
+                    'procedure_outcome' => $outcome ?: null, 'complications' => $complications ?: null, 'post_procedure_instructions' => $instructions ?: null];
+            }
+            if (in_array($next, ['cancelled', 'not_performed'], true)) {
+                $reason = trim((string) $this->request->getPost('cancellation_reason'));
+                if ($reason === '' || strlen($reason) > 65535) throw new \RuntimeException('A reason is required for cancellation or non-performance.');
+                $changes['cancellation_reason'] = $reason;
+            }
+            $db->table('encounter_medical_procedures')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('id', $procedureId)->update($changes);
+            $this->logEncounter($tenantId, $id, 'in_progress', 'procedure_' . $next, 'Procedure ' . $procedure['procedure_name'] . ' changed from ' . $procedure['status'] . ' to ' . $next . '.', $now);
+            if (! $db->transStatus()) throw new \RuntimeException('Procedure audit write failed.');
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback(); log_message('error', 'Encounter procedure transition failed: {message}', ['message' => $exception->getMessage()]);
+            return redirect()->back()->with('error', 'Procedure status could not be changed. Check the required details and timestamp order.');
+        }
+        return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Procedure status updated.');
+    }
+
+    public function correctProcedure(int $id, int $procedureId, ?int $requestedTenantId = null)
+    {
+        $context = $this->context($requestedTenantId);
+        if (! $context) return redirect()->to('/')->with('error', 'You do not have access to patient encounters.');
+        $tenantId = $context['tenantId']; $clinician = $this->authorizedClinician($tenantId); $db = db_connect(); $db->transBegin();
+        try {
+            $encounter = $db->query('SELECT id, doctor_id, status FROM patient_encounters WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tenantId, $id])->getRowArray();
+            if (! $encounter || ! in_array($encounter['status'], ['in_progress', 'completed'], true) || ! $clinician || (int) $encounter['doctor_id'] !== (int) $clinician['id']) throw new \RuntimeException('Encounter unavailable or clinician unauthorized.');
+            $procedure = $db->table('encounter_medical_procedures')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('id', $procedureId)->where('status', 'completed')->where('deleted_at', null)->get()->getRowArray();
+            if (! $procedure) throw new \RuntimeException('Only completed procedures can be corrected.');
+            $reason = trim((string) $this->request->getPost('correction_reason'));
+            if (strlen($reason) < 10 || strlen($reason) > 2000) throw new \RuntimeException('Correction reason must be 10 to 2000 characters.');
+            $fields = ['procedure_findings', 'procedure_outcome', 'complications', 'post_procedure_instructions', 'notes'];
+            $previous = []; $corrected = [];
+            foreach ($fields as $field) {
+                $value = trim((string) $this->request->getPost($field));
+                if (strlen($value) > 65535) throw new \RuntimeException('Correction text is too long.');
+                $previous[$field] = $procedure[$field]; $corrected[$field] = $value ?: null;
+            }
+            $revision = (int) $db->table('encounter_medical_procedure_revisions')->selectMax('revision_number')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('procedure_id', $procedureId)->get()->getRow()->revision_number + 1;
+            $now = date('Y-m-d H:i:s');
+            $db->table('encounter_medical_procedure_revisions')->insert(['tenant_id' => $tenantId, 'encounter_id' => $id, 'procedure_id' => $procedureId,
+                'revision_number' => $revision, 'correction_reason' => $reason, 'previous_values' => json_encode($previous),
+                'corrected_values' => json_encode($corrected), 'corrected_by' => session()->get('user_id'), 'corrected_at' => $now]);
+            $db->table('encounter_medical_procedures')->where('tenant_id', $tenantId)->where('encounter_id', $id)->where('id', $procedureId)->update($corrected + ['updated_by' => session()->get('user_id'), 'updated_at' => $now]);
+            $this->logEncounter($tenantId, $id, $encounter['status'], 'procedure_corrected', 'Completed procedure ' . $procedure['procedure_name'] . ' corrected (revision ' . $revision . '): ' . $reason, $now);
+            if (! $db->transStatus()) throw new \RuntimeException('Procedure correction audit write failed.');
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback(); log_message('error', 'Encounter procedure correction failed: {message}', ['message' => $exception->getMessage()]);
+            return redirect()->back()->with('error', 'Procedure correction could not be saved. Add a correction reason and retry.');
+        }
+        return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Procedure correction recorded.');
+    }
+
     private function authorizedClinician(int $tenantId): ?array
     {
         $userId = (int) session()->get('user_id');
@@ -390,5 +663,11 @@ class PatientEncounters extends BaseController
     {
         $parsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         return $parsed !== false && $parsed->format('Y-m-d') === $date;
+    }
+
+    private function validDateTime(string $dateTime): bool
+    {
+        $parsed = DateTimeImmutable::createFromFormat('!Y-m-d H:i', $dateTime);
+        return $parsed !== false && $parsed->format('Y-m-d H:i') === $dateTime;
     }
 }
