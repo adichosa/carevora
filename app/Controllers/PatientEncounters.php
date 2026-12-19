@@ -3,6 +3,7 @@
 namespace App\Controllers;
 
 use App\Models\PatientClinicalNoteModel;
+use App\Models\EncounterDiagnosisModel;
 use App\Models\PatientEncounterModel;
 use App\Models\PatientVitalSignModel;
 use App\Models\DoctorProfileModel;
@@ -25,6 +26,7 @@ class PatientEncounters extends BaseController
     public function signNoteForTenant(int $tenantId, int $id, int $noteId) { return $this->signNote($id, $noteId, $tenantId); }
     public function amendNoteForTenant(int $tenantId, int $id, int $noteId) { return $this->amendNote($id, $noteId, $tenantId); }
     public function completeForTenant(int $tenantId, int $id) { return $this->complete($id, $tenantId); }
+    public function addDiagnosisForTenant(int $tenantId, int $id) { return $this->addDiagnosis($id, $tenantId); }
 
     public function index(?int $requestedTenantId = null)
     {
@@ -64,16 +66,21 @@ class PatientEncounters extends BaseController
         if (! $encounter) return redirect()->to($context['routeBase'])->with('error', 'Patient encounter not found.');
         $vitals = (new PatientVitalSignModel())->where('tenant_id', $context['tenantId'])->where('encounter_id', $id)->orderBy('measured_at', 'DESC')->findAll();
         $notes = (new PatientClinicalNoteModel())->where('tenant_id', $context['tenantId'])->where('encounter_id', $id)->orderBy('created_at', 'DESC')->findAll();
+        $diagnoses = (new EncounterDiagnosisModel())->where('tenant_id', $context['tenantId'])->where('encounter_id', $id)
+            ->orderBy('diagnosis_type', 'ASC')->orderBy('created_at', 'ASC')->findAll();
         $logs = $db->table('patient_encounter_logs')->select('patient_encounter_logs.*, users.fullname AS performed_by_name')
             ->join('users', 'users.id = patient_encounter_logs.performed_by', 'left')
             ->where('patient_encounter_logs.tenant_id', $context['tenantId'])->where('patient_encounter_logs.encounter_id', $id)
             ->orderBy('patient_encounter_logs.performed_at', 'DESC')->get()->getResultArray();
         $doctors = (new DoctorProfileModel())->where('tenant_id', $context['tenantId'])->where('status', 'active')->orderBy('last_name')->findAll();
+        $clinician = $this->authorizedClinician($context['tenantId']);
         $history = $db->table('patient_medical_history')->where('tenant_id', $context['tenantId'])->where('patient_id', $encounter['patient_id'])->where('deleted_at', null)->orderBy('created_at', 'DESC')->get()->getResultArray();
         $allergies = $db->table('patient_allergies')->where('tenant_id', $context['tenantId'])->where('patient_id', $encounter['patient_id'])->where('status', 'active')->where('deleted_at', null)->orderBy('allergen')->get()->getResultArray();
         return view('patient_encounters/show', [
             'title' => $encounter['encounter_no'], 'encounter' => $encounter, 'vitals' => $vitals,
-            'notes' => $notes, 'logs' => $logs, 'doctors' => $doctors, 'history' => $history,
+            'notes' => $notes, 'diagnoses' => $diagnoses, 'canManageDiagnoses' => $clinician !== null
+                && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
+            'logs' => $logs, 'doctors' => $doctors, 'history' => $history,
             'allergies' => $allergies, 'routeBase' => $context['routeBase'],
         ]);
     }
@@ -271,6 +278,80 @@ class PatientEncounters extends BaseController
             $db->transCommit();
         } catch (Throwable $exception) { $db->transRollback(); log_message('error', 'Encounter completion failed: {message}', ['message' => $exception->getMessage()]); return redirect()->back()->with('error', 'Encounter could not be completed.'); }
         return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Encounter completed and locked.');
+    }
+
+    public function addDiagnosis(int $id, ?int $requestedTenantId = null)
+    {
+        $context = $this->context($requestedTenantId);
+        if (! $context) return redirect()->to('/')->with('error', 'You do not have access to patient encounters.');
+        $tenantId = $context['tenantId'];
+        $encounter = (new PatientEncounterModel())->where('tenant_id', $tenantId)->find($id);
+        $clinician = $this->authorizedClinician($tenantId);
+        if (! $encounter || $encounter['status'] !== 'in_progress') return redirect()->back()->with('error', 'Diagnoses can only be recorded on an active encounter.');
+        if (! $clinician || (int) $clinician['id'] !== (int) ($encounter['doctor_id'] ?? 0)) {
+            return redirect()->back()->with('error', 'Only the active clinician assigned to this encounter can record diagnoses.');
+        }
+
+        $code = strtoupper(trim((string) $this->request->getPost('diagnosis_code')));
+        $codingSystem = strtoupper(trim((string) $this->request->getPost('coding_system')));
+        $name = trim((string) $this->request->getPost('diagnosis_name'));
+        $type = (string) $this->request->getPost('diagnosis_type');
+        $status = (string) $this->request->getPost('diagnosis_status');
+        $notes = trim((string) $this->request->getPost('notes'));
+        $errors = [];
+        if ($code !== '' && (! preg_match('/^[A-Z][0-9][A-Z0-9](?:\.[A-Z0-9]{1,4})?$/', $code) || strlen($code) > 30)) $errors[] = 'Enter a valid ICD-10 code or leave the code blank.';
+        if ($name === '' || strlen($name) > 255) $errors[] = 'Diagnosis name is required and must be 255 characters or fewer.';
+        if ($codingSystem !== 'ICD-10') $errors[] = 'Choose ICD-10 as the coding system.';
+        if (! in_array($type, ['primary', 'secondary'], true)) $errors[] = 'Choose primary or secondary diagnosis.';
+        if (! in_array($status, ['provisional', 'confirmed', 'differential'], true)) $errors[] = 'Choose a valid diagnosis status.';
+        if (strlen($notes) > 65535) $errors[] = 'Diagnosis notes are too long.';
+        if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
+
+        $db = db_connect();
+        $db->transBegin();
+        try {
+            // Serialize primary-diagnosis changes per encounter to prevent concurrent duplicate primaries.
+            $locked = $db->query('SELECT id, status, doctor_id FROM patient_encounters WHERE tenant_id = ? AND id = ? FOR UPDATE', [$tenantId, $id])->getRowArray();
+            if (! $locked || $locked['status'] !== 'in_progress' || (int) $locked['doctor_id'] !== (int) $clinician['id']) {
+                throw new \RuntimeException('The encounter changed or is no longer assigned to this clinician.');
+            }
+            $previousPrimary = null;
+            $now = date('Y-m-d H:i:s');
+            if ($type === 'primary') {
+                $previousPrimary = $db->table('encounter_diagnoses')->where('tenant_id', $tenantId)
+                    ->where('encounter_id', $id)->where('diagnosis_type', 'primary')->where('deleted_at', null)
+                    ->get()->getRowArray();
+                if ($previousPrimary) {
+                    $db->table('encounter_diagnoses')->where('tenant_id', $tenantId)->where('id', $previousPrimary['id'])
+                        ->update(['diagnosis_type' => 'secondary', 'updated_by' => session()->get('user_id'), 'updated_at' => $now]);
+                }
+            }
+            $diagnosisId = (new EncounterDiagnosisModel())->insert([
+                'tenant_id' => $tenantId, 'encounter_id' => $id, 'diagnosis_code' => $code ?: null,
+                'coding_system' => $codingSystem, 'diagnosis_name' => $name, 'diagnosis_type' => $type,
+                'diagnosis_status' => $status, 'notes' => $notes ?: null,
+                'recorded_by' => session()->get('user_id'), 'created_by' => session()->get('user_id'),
+            ]);
+            if (! $diagnosisId) throw new \RuntimeException('Could not save the diagnosis.');
+            $eventText = ($previousPrimary ? 'Primary diagnosis changed from ' . $previousPrimary['diagnosis_name'] . ' to ' : 'Diagnosis recorded: ')
+                . $name . ($code ? ' (' . $code . ')' : '') . ', ' . $status . '.';
+            $this->logEncounter($tenantId, $id, 'in_progress', 'diagnosis_recorded', $eventText, $now);
+            if (! $db->transStatus()) throw new \RuntimeException('Could not record the diagnosis audit history.');
+            $db->transCommit();
+        } catch (Throwable $exception) {
+            $db->transRollback();
+            log_message('error', 'Encounter diagnosis save failed: {message}', ['message' => $exception->getMessage()]);
+            return redirect()->back()->withInput()->with('error', 'The diagnosis could not be saved. Please retry.');
+        }
+        return redirect()->to($context['routeBase'] . '/' . $id)->with('success', 'Diagnosis recorded.');
+    }
+
+    private function authorizedClinician(int $tenantId): ?array
+    {
+        $userId = (int) session()->get('user_id');
+        if ($userId <= 0) return null;
+        return (new DoctorProfileModel())->where('tenant_id', $tenantId)->where('user_id', $userId)
+            ->where('status', 'active')->first();
     }
 
     private function context(?int $requestedTenantId): ?array

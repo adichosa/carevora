@@ -82,6 +82,7 @@ $routes->group('superadmin', ['filter' => 'superadmin'], static function ($route
     $routes->post('tenants/(:num)/patient-encounters/(:num)/notes', 'PatientEncounters::saveNoteForTenant/$1/$2');
     $routes->post('tenants/(:num)/patient-encounters/(:num)/notes/(:num)/sign', 'PatientEncounters::signNoteForTenant/$1/$2/$3');
     $routes->post('tenants/(:num)/patient-encounters/(:num)/notes/(:num)/amend', 'PatientEncounters::amendNoteForTenant/$1/$2/$3');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/diagnoses', 'PatientEncounters::addDiagnosisForTenant/$1/$2');
     $routes->post('tenants/(:num)/patient-encounters/(:num)/complete', 'PatientEncounters::completeForTenant/$1/$2');
 
     $routes->get('tenants/(:num)/clinic-schedules', 'ClinicSchedules::indexForTenant/$1');
@@ -213,6 +214,7 @@ $routes->group('tenant', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('patient-encounters/(:num)/notes', 'PatientEncounters::saveNote/$1');
     $routes->post('patient-encounters/(:num)/notes/(:num)/sign', 'PatientEncounters::signNote/$1/$2');
     $routes->post('patient-encounters/(:num)/notes/(:num)/amend', 'PatientEncounters::amendNote/$1/$2');
+    $routes->post('patient-encounters/(:num)/diagnoses', 'PatientEncounters::addDiagnosis/$1');
     $routes->post('patient-encounters/(:num)/complete', 'PatientEncounters::complete/$1');
 
     $routes->get('clinic-schedules', 'ClinicSchedules::index');
