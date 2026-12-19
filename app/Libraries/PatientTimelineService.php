@@ -60,7 +60,8 @@ class PatientTimelineService
                 ->join('patient_encounters e', 'e.id = l.encounter_id AND e.tenant_id = l.tenant_id')
                 ->where('l.tenant_id', $tenantId)->where('e.tenant_id', $tenantId)->where('e.patient_id', $patientId)
                 ->orderBy('l.performed_at', 'DESC')->get()->getResultArray();
-            foreach ($logs as $row) $add($events, $row['performed_at'], 'encounter', 'Encounter record updated',
+            foreach ($logs as $row) $add($events, $row['performed_at'], str_starts_with($row['new_status'], 'rx_') ? 'prescription' : 'encounter',
+                str_starts_with($row['new_status'], 'rx_') ? 'Prescription access or workflow event' : 'Encounter record updated',
                 $row['action_notes'] ?: trim(($row['previous_status'] ?? '') . ' → ' . $row['new_status'], ' →'),
                 'Encounter log #' . $row['id'] . ' · ' . $row['encounter_no'], $base . '/patient-encounters/' . $row['source_encounter_id'],
                 $row['performed_by'] ? 'Performed by user #' . $row['performed_by'] : null);
@@ -86,6 +87,18 @@ class PatientTimelineService
             $add($events, $row['signed_at'] ?? $row['created_at'] ?? null, 'encounter', $amendment ? 'Clinical note amended' : 'Clinical note signed',
                 $summary, 'Clinical note #' . $row['id'] . ($amendment ? ' · amends #' . $row['amends_note_id'] : ''),
                 $base . '/patient-encounters/' . $row['encounter_id'], $row['signed_by'] ? 'Signed by user #' . $row['signed_by'] : null);
+        }
+
+        if ($has('prescriptions')) foreach ($query('prescriptions')->orderBy('prescription_date', 'DESC')->get()->getResultArray() as $row) {
+            $lines = $has('prescription_items') ? $this->db->table('prescription_items')->select('generic_name, strength, dose, dose_unit, route, frequency')
+                ->where('tenant_id', $tenantId)->where('prescription_id', $row['id'])->where('deleted_at', null)->orderBy('id')->get()->getResultArray() : [];
+            $summary = implode('; ', array_map(static fn ($line) => $line['generic_name'] . ($line['strength'] ? ' ' . $line['strength'] : '') . ' · ' . $line['dose'] . ($line['dose_unit'] ? ' ' . $line['dose_unit'] : '') . ' · ' . $line['route'] . ' · ' . $line['frequency'], $lines));
+            if ($row['clinical_notes']) $summary .= ($summary !== '' ? ' · ' : '') . $row['clinical_notes'];
+            $date = $row['signed_at'] ?: ($row['created_at'] ?: $row['prescription_date']);
+            $label = $row['status'] === 'draft' ? 'Draft prescription created' : 'Prescription ' . str_replace('_', ' ', $row['status']);
+            $add($events, $date, 'prescription', $label, $summary ?: 'No medication details available.', $row['prescription_no'],
+                $base . '/patient-encounters/' . $row['encounter_id'] . '/prescriptions/' . $row['id'],
+                $row['signed_by'] ? 'Signed by user #' . $row['signed_by'] : 'Created by user #' . $row['created_by']);
         }
 
         if ($has('encounter_diagnoses') && $has('patient_encounters')) {

@@ -79,6 +79,16 @@ class PatientEncounters extends BaseController
             ->join('encounter_diagnoses d', 'd.id = p.diagnosis_id AND d.tenant_id = p.tenant_id AND d.encounter_id = p.encounter_id', 'left')
             ->where('p.tenant_id', $context['tenantId'])->where('p.encounter_id', $id)->where('p.deleted_at', null)
             ->orderBy('p.created_at', 'DESC')->get()->getResultArray();
+        $prescriptions = $db->table('prescriptions')->where('tenant_id', $context['tenantId'])->where('encounter_id', $id)
+            ->where('deleted_at', null)->orderBy('prescription_date', 'DESC')->get()->getResultArray();
+        foreach ($prescriptions as &$prescription) {
+            $prescription['item_count'] = $db->table('prescription_items')->where('tenant_id', $context['tenantId'])
+                ->where('prescription_id', $prescription['id'])->where('deleted_at', null)->countAllResults();
+            if (in_array($prescription['status'], ['signed', 'partially_fulfilled'], true)
+                && $prescription['valid_until'] && $prescription['valid_until'] < date('Y-m-d')) $prescription['display_status'] = 'expired';
+            else $prescription['display_status'] = $prescription['status'];
+        }
+        unset($prescription);
         $procedures = $db->table('encounter_medical_procedures p')->select('p.*, d.diagnosis_name, tp.plan_title, performer.first_name AS performer_first_name, performer.last_name AS performer_last_name, assistant.first_name AS assistant_first_name, assistant.last_name AS assistant_last_name')
             ->join('encounter_diagnoses d', 'd.id = p.diagnosis_id AND d.tenant_id = p.tenant_id AND d.encounter_id = p.encounter_id', 'left')
             ->join('encounter_treatment_plans tp', 'tp.id = p.treatment_plan_id AND tp.tenant_id = p.tenant_id AND tp.encounter_id = p.encounter_id', 'left')
@@ -117,6 +127,8 @@ class PatientEncounters extends BaseController
             'title' => $encounter['encounter_no'], 'encounter' => $encounter, 'vitals' => $vitals,
             'notes' => $notes, 'diagnoses' => $diagnoses, 'treatmentPlans' => $plans, 'canManageDiagnoses' => $clinician !== null
                 && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
+            'prescriptions' => $prescriptions,
+            'canManagePrescriptions' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
             'logs' => $logs, 'doctors' => $doctors, 'history' => $history,
             'allergies' => $allergies, 'routeBase' => $context['routeBase'],
             'canManageTreatmentPlans' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
