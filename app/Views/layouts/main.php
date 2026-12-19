@@ -88,181 +88,52 @@
                         <?php if (! $isSuperAdmin): ?>
                             <li class="nav-item">
                                 <a class="nav-link text-white" href="<?= site_url('/') ?>">
-                                    <i class="nav-icon fa-solid fa-gauge"></i>
-                                    <p>Overview</p>
+                                    <i class="nav-icon fa-solid fa-gauge"></i><p>Overview</p>
                                 </a>
                             </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/appointments') ?>">
-                                    <i class="nav-icon fa-solid fa-calendar-check"></i>
-                                    <p>Appointments</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/patient-queues') ?>">
-                                    <i class="nav-icon fa-solid fa-list-ol"></i>
-                                    <p>Patient queue</p>
-                                </a>
-                            </li>
-                        <?php endif ?>
-                        <?php if (session()->get('role') === 'superadmin'): ?>
-                            <?php if ($activeTenantId > 0 && $canViewUsers): ?>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/users') ?>">
-                                        <i class="nav-icon fa-solid fa-users"></i>
-                                        <p>Tenant users</p>
-                                    </a>
-                                </li>
+                            <li class="nav-header text-white-50">PATIENT CARE</li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patients') ?>"><i class="nav-icon fa-solid fa-hospital-user"></i><p>Patients</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li>
+                            <?php if ($canManageClinicProfile): ?>
+                                <li class="nav-header text-white-50">CLINIC CONFIGURATION</li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>"><i class="nav-icon fa-solid fa-house-medical"></i><p>Clinic profile</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>"><i class="nav-icon fa-solid fa-code-branch"></i><p>Clinic branches</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>"><i class="nav-icon fa-solid fa-user-doctor"></i><p>Doctor profiles</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>"><i class="nav-icon fa-solid fa-briefcase-medical"></i><p>Clinic services</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointment types</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>"><i class="nav-icon fa-solid fa-clock"></i><p>Clinic schedules</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>"><i class="nav-icon fa-solid fa-calendar-days"></i><p>Clinic holidays</p></a></li>
                             <?php endif ?>
+                            <?php if ($canViewUsers): ?>
+                                <li class="nav-header text-white-50">ACCESS MANAGEMENT</li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Manage users</p></a></li>
+                            <?php endif ?>
+                        <?php else: ?>
                             <?php if ($activeTenantId > 0): ?>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>">
-                                        <i class="nav-icon fa-solid fa-house-medical"></i>
-                                        <p>Clinic profile</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>">
-                                        <i class="nav-icon fa-solid fa-code-branch"></i>
-                                        <p>Clinic branches</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>">
-                                        <i class="nav-icon fa-solid fa-user-doctor"></i>
-                                        <p>Doctor profiles</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>">
-                                        <i class="nav-icon fa-solid fa-briefcase-medical"></i>
-                                        <p>Clinic services</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>">
-                                        <i class="nav-icon fa-solid fa-calendar-check"></i>
-                                        <p>Appointment types</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>">
-                                        <i class="nav-icon fa-solid fa-clock"></i>
-                                        <p>Clinic schedules</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>">
-                                        <i class="nav-icon fa-solid fa-calendar-days"></i>
-                                        <p>Clinic holidays</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('tenant/patients') ?>">
-                                        <i class="nav-icon fa-solid fa-hospital-user"></i>
-                                        <p>Patients</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/appointments') ?>">
-                                        <i class="nav-icon fa-solid fa-calendar-check"></i>
-                                        <p>Appointments</p>
-                                    </a>
-                                </li>
-                                <li class="nav-item">
-                                    <a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-queues') ?>">
-                                        <i class="nav-icon fa-solid fa-list-ol"></i>
-                                        <p>Patient queue</p>
-                                    </a>
-                                </li>
+                                <li class="nav-header text-white-50">ACTIVE TENANT</li>
+                                <?php if ($canViewUsers): ?><li class="nav-header text-white-50">ACCESS MANAGEMENT</li><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Tenant users</p></a></li><?php endif ?>
+                                <li class="nav-header text-white-50">PATIENT CARE</li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patients') ?>"><i class="nav-icon fa-solid fa-hospital-user"></i><p>Patients</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li>
+                                <li class="nav-header text-white-50">CLINIC CONFIGURATION</li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>"><i class="nav-icon fa-solid fa-house-medical"></i><p>Clinic profile</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>"><i class="nav-icon fa-solid fa-code-branch"></i><p>Clinic branches</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>"><i class="nav-icon fa-solid fa-user-doctor"></i><p>Doctor profiles</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>"><i class="nav-icon fa-solid fa-briefcase-medical"></i><p>Clinic services</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointment types</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>"><i class="nav-icon fa-solid fa-clock"></i><p>Clinic schedules</p></a></li>
+                                <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>"><i class="nav-icon fa-solid fa-calendar-days"></i><p>Clinic holidays</p></a></li>
                             <?php endif ?>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('superadmin') ?>">
-                                    <i class="nav-icon fa-solid fa-gauge-high"></i>
-                                    <p>Platform dashboard</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('superadmin/tenants') ?>">
-                                    <i class="nav-icon fa-solid fa-building"></i>
-                                    <p>Tenant management</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('superadmin/subscriptions') ?>">
-                                    <i class="nav-icon fa-solid fa-credit-card"></i>
-                                    <p>Subscriptions &amp; plans</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('superadmin/specialties') ?>">
-                                    <i class="nav-icon fa-solid fa-stethoscope"></i>
-                                    <p>Medical specialties</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('superadmin/users') ?>">
-                                    <i class="nav-icon fa-solid fa-users"></i>
-                                    <p>Manage users</p>
-                                </a>
-                            </li>
-                        <?php elseif ($canViewUsers): ?>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/users') ?>">
-                                    <i class="nav-icon fa-solid fa-users"></i>
-                                    <p>Manage users</p>
-                                </a>
-                            </li>
-                        <?php endif ?>
-                        <?php if (! $isSuperAdmin && $canManageClinicProfile): ?>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/clinic-profile') ?>">
-                                    <i class="nav-icon fa-solid fa-house-medical"></i>
-                                    <p>Clinic profile</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/clinic-branches') ?>">
-                                    <i class="nav-icon fa-solid fa-code-branch"></i>
-                                    <p>Clinic branches</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/doctors') ?>">
-                                    <i class="nav-icon fa-solid fa-user-doctor"></i>
-                                    <p>Doctor profiles</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/clinic-services') ?>">
-                                    <i class="nav-icon fa-solid fa-briefcase-medical"></i>
-                                    <p>Clinic services</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/appointment-types') ?>">
-                                    <i class="nav-icon fa-solid fa-calendar-check"></i>
-                                    <p>Appointment types</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/clinic-schedules') ?>">
-                                    <i class="nav-icon fa-solid fa-clock"></i>
-                                    <p>Clinic schedules</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/clinic-holidays') ?>">
-                                    <i class="nav-icon fa-solid fa-calendar-days"></i>
-                                    <p>Clinic holidays</p>
-                                </a>
-                            </li>
-                            <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('tenant/patients') ?>">
-                                    <i class="nav-icon fa-solid fa-hospital-user"></i>
-                                    <p>Patients</p>
-                                </a>
-                            </li>
+                            <li class="nav-header text-white-50">PLATFORM ADMINISTRATION</li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin') ?>"><i class="nav-icon fa-solid fa-gauge-high"></i><p>Platform dashboard</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants') ?>"><i class="nav-icon fa-solid fa-building"></i><p>Tenant management</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/subscriptions') ?>"><i class="nav-icon fa-solid fa-credit-card"></i><p>Subscriptions &amp; plans</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/specialties') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Medical specialties</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Manage users</p></a></li>
                         <?php endif ?>
                     </ul>
                 </nav>

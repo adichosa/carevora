@@ -74,6 +74,15 @@ $routes->group('superadmin', ['filter' => 'superadmin'], static function ($route
     $routes->post('tenants/(:num)/patient-queues', 'PatientQueues::storeForTenant/$1');
     $routes->get('tenants/(:num)/patient-queues/(:num)', 'PatientQueues::showForTenant/$1/$2');
     $routes->post('tenants/(:num)/patient-queues/(:num)/status', 'PatientQueues::transitionForTenant/$1/$2');
+    $routes->get('tenants/(:num)/patient-encounters', 'PatientEncounters::indexForTenant/$1');
+    $routes->get('tenants/(:num)/patient-encounters/(:num)', 'PatientEncounters::showForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/from-appointment/(:num)', 'PatientEncounters::startAppointmentForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/doctor', 'PatientEncounters::assignDoctorForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/vitals', 'PatientEncounters::saveVitalsForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/notes', 'PatientEncounters::saveNoteForTenant/$1/$2');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/notes/(:num)/sign', 'PatientEncounters::signNoteForTenant/$1/$2/$3');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/notes/(:num)/amend', 'PatientEncounters::amendNoteForTenant/$1/$2/$3');
+    $routes->post('tenants/(:num)/patient-encounters/(:num)/complete', 'PatientEncounters::completeForTenant/$1/$2');
 
     $routes->get('tenants/(:num)/clinic-schedules', 'ClinicSchedules::indexForTenant/$1');
     $routes->get('tenants/(:num)/clinic-schedules/new', 'ClinicSchedules::newForTenant/$1');
@@ -196,6 +205,15 @@ $routes->group('tenant', ['filter' => 'auth'], static function ($routes): void {
     $routes->post('patient-queues', 'PatientQueues::store');
     $routes->get('patient-queues/(:num)', 'PatientQueues::show/$1');
     $routes->post('patient-queues/(:num)/status', 'PatientQueues::transition/$1');
+    $routes->get('patient-encounters', 'PatientEncounters::index');
+    $routes->get('patient-encounters/(:num)', 'PatientEncounters::show/$1');
+    $routes->post('patient-encounters/from-appointment/(:num)', 'PatientEncounters::startFromAppointment/$1');
+    $routes->post('patient-encounters/(:num)/doctor', 'PatientEncounters::assignDoctor/$1');
+    $routes->post('patient-encounters/(:num)/vitals', 'PatientEncounters::saveVitals/$1');
+    $routes->post('patient-encounters/(:num)/notes', 'PatientEncounters::saveNote/$1');
+    $routes->post('patient-encounters/(:num)/notes/(:num)/sign', 'PatientEncounters::signNote/$1/$2');
+    $routes->post('patient-encounters/(:num)/notes/(:num)/amend', 'PatientEncounters::amendNote/$1/$2');
+    $routes->post('patient-encounters/(:num)/complete', 'PatientEncounters::complete/$1');
 
     $routes->get('clinic-schedules', 'ClinicSchedules::index');
     $routes->get('clinic-schedules/new', 'ClinicSchedules::new');

@@ -91,6 +91,10 @@ class PatientQueueModel extends Model
             if (! in_array($newStatus, $transitions[$queue['status']] ?? [], true)) {
                 throw new InvalidArgumentException('That queue status transition is not allowed.');
             }
+            if ($newStatus === 'completed' && $db->table('patient_encounters')->where('tenant_id', $tenantId)
+                ->where('queue_id', $queueId)->where('status', 'in_progress')->countAllResults() > 0) {
+                throw new InvalidArgumentException('Complete this consultation from its patient encounter record.');
+            }
 
             $branch = $db->table('clinic_branches')->select('timezone')->where('tenant_id', $tenantId)
                 ->where('id', $queue['branch_id'])->get()->getRowArray();
@@ -109,11 +113,22 @@ class PatientQueueModel extends Model
                 $encounter = $db->table('patient_encounters')->where('tenant_id', $tenantId)
                     ->where('queue_id', $queueId)->get()->getRowArray();
                 if (! $encounter) {
+                    $placeholder = 'ENC-' . str_replace('-', '', $queue['queue_date']) . '-' . strtoupper(bin2hex(random_bytes(5)));
                     $db->table('patient_encounters')->insert([
                         'tenant_id' => $tenantId, 'queue_id' => $queueId, 'branch_id' => $queue['branch_id'],
                         'patient_id' => $queue['patient_id'], 'appointment_id' => $queue['appointment_id'],
                         'doctor_id' => $queue['doctor_id'], 'encounter_date' => $queue['queue_date'],
+                        'encounter_no' => $placeholder, 'encounter_type' => 'consultation',
                         'status' => 'in_progress', 'started_at' => $now, 'created_by' => $performedBy,
+                    ]);
+                    $encounterId = (int) $db->insertID();
+                    if ($encounterId <= 0) throw new RuntimeException('Could not create the patient encounter.');
+                    $db->table('patient_encounters')->where('tenant_id', $tenantId)->where('id', $encounterId)
+                        ->update(['encounter_no' => 'ENC-' . str_replace('-', '', $queue['queue_date']) . '-' . str_pad((string) $encounterId, 6, '0', STR_PAD_LEFT)]);
+                    $db->table('patient_encounter_logs')->insert([
+                        'tenant_id' => $tenantId, 'encounter_id' => $encounterId, 'previous_status' => null,
+                        'new_status' => 'in_progress', 'action_notes' => 'Encounter started from patient queue.',
+                        'performed_by' => $performedBy, 'performed_at' => $now,
                     ]);
                 }
             } elseif (in_array($newStatus, ['completed', 'cancelled'], true)) {
@@ -121,8 +136,15 @@ class PatientQueueModel extends Model
                 $encounterUpdate = ['status' => $encounterStatus, 'updated_by' => $performedBy, 'updated_at' => $now];
                 if ($newStatus === 'completed') $encounterUpdate['completed_at'] = $now;
                 if ($notes !== null && $newStatus === 'completed') $encounterUpdate['notes'] = $notes;
+                $encounter = $db->table('patient_encounters')->where('tenant_id', $tenantId)->where('queue_id', $queueId)
+                    ->where('status', 'in_progress')->get()->getRowArray();
                 $db->table('patient_encounters')->where('tenant_id', $tenantId)->where('queue_id', $queueId)
                     ->where('status', 'in_progress')->update($encounterUpdate);
+                if ($encounter) $db->table('patient_encounter_logs')->insert([
+                    'tenant_id' => $tenantId, 'encounter_id' => $encounter['id'], 'previous_status' => 'in_progress',
+                    'new_status' => $encounterStatus, 'action_notes' => $notes ?: 'Encounter status updated from patient queue.',
+                    'performed_by' => $performedBy, 'performed_at' => $now,
+                ]);
             }
 
             if ($queue['appointment_id'] !== null) {
