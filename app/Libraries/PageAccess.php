@@ -22,9 +22,12 @@ class PageAccess
 
     private const TENANT_PATHS = [
         'patients' => 'patients',
+        'patient-portal-accounts' => 'patient_portal_accounts',
         'appointments' => 'appointments',
         'patient-queues' => 'patient_queues',
         'patient-encounters' => 'patient_encounters',
+        'diagnostic-tests' => 'patient_encounters',
+        'diagnostic-results' => 'patient_encounters',
         'clinic-profile' => 'clinic_profile',
         'clinic-branches' => 'clinic_branches',
         'doctors' => 'doctor_profiles',
@@ -38,6 +41,10 @@ class PageAccess
     public static function can(string $formKey, bool $write = false, ?array $rights = null, ?int $roleId = null): bool
     {
         $roleId ??= (int) session()->get('role_id');
+
+        if ($formKey === 'patient_portal_accounts') {
+            return self::can('patients', true, $rights, $roleId) || self::can('manage_users', true, $rights, $roleId);
+        }
 
         if (session()->get('role') === 'superadmin' || $roleId === 1) {
             return true;

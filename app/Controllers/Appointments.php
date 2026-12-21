@@ -86,13 +86,18 @@ class Appointments extends BaseController
         try {
             $data['tenant_id'] = $context['tenantId'];
             $data['appointment_no'] = AppointmentModel::nextAppointmentNumber($context['tenantId'], $data['appointment_date']);
+            if ($this->hasScheduleConflict($context['tenantId'], $data)) throw new \DomainException('The selected doctor or patient now has another appointment during that time.');
             $data['created_by'] = session()->get('user_id') ?: null;
             $data = array_merge($data, $this->statusTimestamps($data['status']));
             $id = (new AppointmentModel())->insert($data);
             if ($id === false || ! $db->transStatus()) throw new \RuntimeException('Could not save the appointment.');
+            $this->logAppointmentStatus($context['tenantId'], (int) $id, 'created', null, $data['status'], 'Created by clinic staff.');
             if ($restrictions) $this->recordOverrides($context['tenantId'], (int) $id, $restrictions, $overrideReason);
             if (! $db->transStatus()) throw new \RuntimeException('Could not record the availability override audit.');
             $db->transCommit();
+        } catch (\DomainException $exception) {
+            $db->transRollback();
+            return redirect()->back()->withInput()->with('error', $exception->getMessage());
         } catch (Throwable $exception) {
             $db->transRollback();
             log_message('error', 'Appointment creation failed: {message}', ['message' => $exception->getMessage()]);
@@ -143,10 +148,24 @@ class Appointments extends BaseController
         $db = db_connect();
         $db->transBegin();
         try {
+            $db->query('INSERT IGNORE INTO appointment_sequences (tenant_id, appointment_date, current_number) VALUES (?, ?, 0)', [$context['tenantId'], $data['appointment_date']]);
+            $db->query('SELECT current_number FROM appointment_sequences WHERE tenant_id = ? AND appointment_date = ? FOR UPDATE', [$context['tenantId'], $data['appointment_date']])->getRowArray();
+            if ($scheduleChanged && $this->hasScheduleConflict($context['tenantId'], $data, $appointmentId)) {
+                throw new \DomainException('The selected doctor or patient now has another appointment during that time.');
+            }
             if ($model->update($appointmentId, $data) === false) throw new \RuntimeException('Could not update the appointment.');
+            if ($data['status'] !== $appointment['status']) {
+                $action = $data['status'] === 'confirmed' ? 'confirmed' : ($data['status'] === 'cancelled' ? 'cancelled' : ($data['status'] === 'rescheduled' ? 'rescheduled' : 'status_changed'));
+                $this->logAppointmentStatus($context['tenantId'], $appointmentId, $action, $appointment['status'], $data['status'], 'Updated by clinic staff.');
+            } elseif ($scheduleChanged) {
+                $this->logAppointmentStatus($context['tenantId'], $appointmentId, 'schedule_changed', $appointment['status'], $appointment['status'], 'Appointment schedule updated by clinic staff.');
+            }
             if ($restrictions) $this->recordOverrides($context['tenantId'], $appointmentId, $restrictions, $overrideReason);
             if (! $db->transStatus()) throw new \RuntimeException('Could not record the availability override audit.');
             $db->transCommit();
+        } catch (\DomainException $exception) {
+            $db->transRollback();
+            return redirect()->back()->withInput()->with('error', $exception->getMessage());
         } catch (Throwable $exception) {
             $db->transRollback();
             log_message('error', 'Appointment update failed: {message}', ['message' => $exception->getMessage()]);
@@ -206,6 +225,12 @@ class Appointments extends BaseController
             $value = trim((string) $this->request->getPost($field));
             $data[$field] = $value === '' ? null : $value;
         }
+        // MySQL TIME columns return HH:MM:SS, while HTML time inputs use HH:MM.
+        foreach (['start_time', 'end_time'] as $field) {
+            if (is_string($data[$field]) && preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d$/', $data[$field])) {
+                $data[$field] = substr($data[$field], 0, 5);
+            }
+        }
         $data['status'] = (string) $this->request->getPost('status');
         $data['booking_source'] = (string) $this->request->getPost('booking_source');
         $data['override_restrictions'] = $this->request->getPost('override_restrictions') === '1';
@@ -244,15 +269,22 @@ class Appointments extends BaseController
         if ($data['status'] === 'cancelled' && ($data['cancellation_reason'] === null || $data['cancellation_reason'] === '')) {
             $errors[] = 'Enter a cancellation reason.';
         }
-        if (in_array($data['status'], ['pending', 'confirmed', 'checked_in', 'in_progress'], true)
-            && is_int($data['doctor_id']) && $data['appointment_date'] && $data['start_time'] && $data['end_time']) {
-            $conflicts = (new AppointmentModel())->where('tenant_id', $tenantId)->where('doctor_id', $data['doctor_id'])
-                ->where('appointment_date', $data['appointment_date'])->whereIn('status', ['pending', 'confirmed', 'checked_in', 'in_progress'])
-                ->where('start_time <', $data['end_time'])->where('end_time >', $data['start_time']);
-            if ($exceptId !== null) $conflicts->where('id !=', $exceptId);
-            if ($conflicts->countAllResults() > 0) $errors[] = 'The doctor already has an appointment during that time.';
-        }
+        if ($this->hasScheduleConflict($tenantId, $data, $exceptId)) $errors[] = 'The selected doctor or patient already has an appointment during that time.';
         return $errors;
+    }
+
+    private function hasScheduleConflict(int $tenantId, array $data, ?int $exceptId = null): bool
+    {
+        if (! in_array($data['status'], ['pending', 'confirmed', 'checked_in', 'in_progress'], true)
+            || ! is_int($data['doctor_id']) || ! is_int($data['patient_id']) || ! $data['appointment_date'] || ! $data['start_time'] || ! $data['end_time']) return false;
+        foreach ([['doctor_id', $data['doctor_id']], ['patient_id', $data['patient_id']]] as [$field, $id]) {
+            $query = db_connect()->table('appointments')->where('tenant_id', $tenantId)->where($field, $id)
+                ->where('appointment_date', $data['appointment_date'])->whereIn('status', ['pending', 'confirmed', 'checked_in', 'in_progress'])
+                ->where('start_time <', $data['end_time'])->where('end_time >', $data['start_time'])->where('deleted_at', null);
+            if ($exceptId !== null) $query->where('id !=', $exceptId);
+            if ($query->countAllResults() > 0) return true;
+        }
+        return false;
     }
 
     /** Return each active holiday or operating-hours rule that blocks this appointment. */
@@ -372,6 +404,16 @@ class Appointments extends BaseController
                 'overridden_at' => $now,
             ]) === false) throw new \RuntimeException('Could not save the appointment override audit.');
         }
+    }
+
+    private function logAppointmentStatus(int $tenantId, int $appointmentId, string $action, ?string $oldStatus, ?string $newStatus, string $details): void
+    {
+        if (db_connect()->table('appointment_status_logs')->insert([
+            'tenant_id' => $tenantId, 'appointment_id' => $appointmentId, 'action' => $action,
+            'old_status' => $oldStatus, 'new_status' => $newStatus, 'actor_type' => 'staff',
+            'actor_id' => (int) (session()->get('user_id') ?? 0), 'details' => $details,
+            'occurred_at' => date('Y-m-d H:i:s'),
+        ]) === false) throw new \RuntimeException('Could not record appointment status history.');
     }
 
     private function timeInMinutes(?string $time): ?int

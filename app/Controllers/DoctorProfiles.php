@@ -53,9 +53,15 @@ class DoctorProfiles extends BaseController
         if (! $context || ! $context['canManage']) return redirect()->to('/')->with('error', 'You do not have permission to add doctor profiles.');
         $data = $this->readData();
         $errors = $this->validateDoctorData($data, $context['tenantId']);
+        $branchIds = $this->readBranchIds($context['tenantId'], $errors);
         if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
         $data['tenant_id'] = $context['tenantId'];
-        (new DoctorProfileModel())->insert($data);
+        $db = db_connect();
+        $db->transStart();
+        $doctorId = (new DoctorProfileModel())->insert($data, true);
+        $this->saveBranchAssignments($context['tenantId'], $doctorId, $branchIds);
+        $db->transComplete();
+        if ($db->transStatus() === false) return redirect()->back()->withInput()->with('error', 'Doctor profile could not be saved. Please try again.');
         return redirect()->to($context['routeBase'])->with('success', 'Doctor profile created.');
     }
 
@@ -65,7 +71,9 @@ class DoctorProfiles extends BaseController
         if (! $context || ! $context['canManage']) return redirect()->to('/')->with('error', 'You do not have permission to edit doctor profiles.');
         $doctor = (new DoctorProfileModel())->where('tenant_id', $context['tenantId'])->find($doctorId);
         if (! $doctor) return redirect()->to($context['routeBase'])->with('error', 'Doctor profile not found.');
-        return view('doctors/form', $this->formData($context, $doctor));
+        $data = $this->formData($context, $doctor);
+        $data['selectedBranchIds'] = array_map('intval', array_column(db_connect()->table('doctor_branch')->select('branch_id')->where('tenant_id', $context['tenantId'])->where('doctor_id', $doctorId)->where('status', 'active')->get()->getResultArray(), 'branch_id'));
+        return view('doctors/form', $data);
     }
 
     public function update(int $doctorId, ?int $requestedTenantId = null)
@@ -77,8 +85,14 @@ class DoctorProfiles extends BaseController
         if (! $doctor) return redirect()->to($context['routeBase'])->with('error', 'Doctor profile not found.');
         $data = $this->readData();
         $errors = $this->validateDoctorData($data, $context['tenantId'], $doctorId);
+        $branchIds = $this->readBranchIds($context['tenantId'], $errors);
         if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
+        $db = db_connect();
+        $db->transStart();
         $model->update($doctorId, $data);
+        $this->saveBranchAssignments($context['tenantId'], $doctorId, $branchIds);
+        $db->transComplete();
+        if ($db->transStatus() === false) return redirect()->back()->withInput()->with('error', 'Doctor profile could not be saved. Please try again.');
         return redirect()->to($context['routeBase'])->with('success', 'Doctor profile updated.');
     }
 
@@ -112,11 +126,37 @@ class DoctorProfiles extends BaseController
             ->where('tenant_id', $context['tenantId'])->where('is_super_admin', 0)
             ->orderBy('fullname', 'ASC')->get()->getResultArray();
         $specialties = (new SpecialtyModel())->orderBy('specialty_name', 'ASC')->findAll();
+        $branches = db_connect()->table('clinic_branches')->select('id, branch_name, branch_code, status')->where('tenant_id', $context['tenantId'])->orderBy('branch_name', 'ASC')->get()->getResultArray();
         return [
             'title' => $doctor ? 'Edit doctor profile' : 'Add doctor profile',
             'tenant' => $context['tenant'], 'routeBase' => $context['routeBase'],
-            'doctor' => $doctor, 'users' => $users, 'specialties' => $specialties,
+            'doctor' => $doctor, 'users' => $users, 'specialties' => $specialties, 'branches' => $branches,
         ];
+    }
+
+    private function readBranchIds(int $tenantId, array &$errors): array
+    {
+        $raw = $this->request->getPost('branch_ids');
+        if ($raw === null) return [];
+        if (! is_array($raw)) { $errors[] = 'Choose valid clinic branches.'; return []; }
+        $ids = array_values(array_unique(array_filter(array_map('intval', $raw), static fn ($id) => $id > 0)));
+        if ($ids && db_connect()->table('clinic_branches')->where('tenant_id', $tenantId)->whereIn('id', $ids)->countAllResults() !== count($ids)) {
+            $errors[] = 'Choose only branches belonging to this tenant.';
+            return [];
+        }
+        return $ids;
+    }
+
+    private function saveBranchAssignments(int $tenantId, int $doctorId, array $branchIds): void
+    {
+        $db = db_connect();
+        $db->table('doctor_branch')->where('tenant_id', $tenantId)->where('doctor_id', $doctorId)->delete();
+        foreach ($branchIds as $index => $branchId) {
+            $db->table('doctor_branch')->insert([
+                'tenant_id' => $tenantId, 'doctor_id' => $doctorId, 'branch_id' => $branchId,
+                'is_primary' => $index === 0 ? 1 : 0, 'status' => 'active',
+            ]);
+        }
     }
 
     private function readData(): array

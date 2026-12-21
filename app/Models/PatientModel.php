@@ -13,7 +13,7 @@ class PatientModel extends Model
         'tenant_id', 'patient_no', 'first_name', 'middle_name', 'last_name', 'suffix',
         'birth_date', 'sex', 'civil_status', 'nationality', 'contact_number', 'email',
         'address', 'barangay', 'city', 'province', 'postal_code', 'blood_type',
-        'status', 'created_by', 'updated_by',
+        'profile_photo_path', 'status', 'created_by', 'updated_by',
     ];
     protected $useTimestamps = true;
 }

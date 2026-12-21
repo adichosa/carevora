@@ -109,6 +109,7 @@
                         </div>
                     </div>
 
+                    <?php if ($turnstileEnabled): ?><div class="mb-3"><div class="cf-turnstile" data-sitekey="<?= esc($turnstileSiteKey) ?>"></div></div><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script><?php endif ?>
                     <button class="btn btn-primary sign-in-button w-100" type="submit">Sign in</button>
                 </form>
 

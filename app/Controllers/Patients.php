@@ -7,6 +7,7 @@ use App\Models\PatientDocumentModel;
 use App\Models\PatientConsentModel;
 use App\Models\AppointmentModel;
 use App\Libraries\PatientTimelineService;
+use CodeIgniter\HTTP\Files\UploadedFile;
 use Throwable;
 
 class Patients extends BaseController
@@ -119,6 +120,7 @@ class Patients extends BaseController
         if (! $context || ! $context['canManage']) return redirect()->to('/')->with('error', 'You do not have permission to register patients.');
         $data = $this->readData();
         $errors = $this->validatePatientData($data);
+        $photo = $this->profilePhotoFile($errors);
         if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
 
         $db = db_connect();
@@ -137,7 +139,13 @@ class Patients extends BaseController
             $data['tenant_id'] = $context['tenantId'];
             $data['patient_no'] = 'CV-' . str_pad((string) $nextNumber, 6, '0', STR_PAD_LEFT);
             $data['created_by'] = session()->get('user_id') ?: null;
-            (new PatientModel())->insert($data);
+            $patientModel = new PatientModel();
+            $patientModel->insert($data);
+            $patientId = (int) $patientModel->getInsertID();
+            if ($photo) {
+                $data['profile_photo_path'] = $this->storeProfilePhoto($photo);
+                $db->table('patients')->where('tenant_id', $context['tenantId'])->where('id', $patientId)->update(['profile_photo_path' => $data['profile_photo_path']]);
+            }
             if (! $db->transStatus()) throw new \RuntimeException('Could not save the patient record.');
             $db->transCommit();
         } catch (Throwable $exception) {
@@ -167,10 +175,34 @@ class Patients extends BaseController
         if (! $patient) return redirect()->to($context['routeBase'])->with('error', 'Patient not found.');
         $data = $this->readData();
         $errors = $this->validatePatientData($data);
+        $photo = $this->profilePhotoFile($errors);
         if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
+        $oldPhoto = $patient['profile_photo_path'] ?? null;
+        if ($photo) $data['profile_photo_path'] = $this->storeProfilePhoto($photo);
         $data['updated_by'] = session()->get('user_id') ?: null;
         $model->update($patientId, $data);
+        if ($photo && $oldPhoto && preg_match('/^[a-zA-Z0-9._-]+$/', $oldPhoto)) {
+            $oldFile = WRITEPATH . 'uploads/patient_profiles' . DIRECTORY_SEPARATOR . $oldPhoto;
+            if (is_file($oldFile)) @unlink($oldFile);
+        }
         return redirect()->to($context['routeBase'])->with('success', 'Patient details updated.');
+    }
+
+    public function photo(int $patientId, ?int $requestedTenantId = null)
+    {
+        $superAdmin = session()->get('role') === 'superadmin';
+        $role = session()->get('role');
+        $tenantId = $superAdmin ? (int) ($requestedTenantId ?? $this->currentTenantId()) : (int) session()->get('tenant_id');
+        if ($tenantId <= 0 || (! $superAdmin && (! in_array($role, ['tenant_admin', 'tenant_user'], true) || $requestedTenantId !== null))) return $this->response->setStatusCode(404);
+        if (! db_connect()->table('tenants')->where('id', $tenantId)->countAllResults()) return $this->response->setStatusCode(404);
+        $patient = (new PatientModel())->where('tenant_id', $tenantId)->find($patientId);
+        $name = (string) ($patient['profile_photo_path'] ?? '');
+        if (! $patient || ! preg_match('/^[a-zA-Z0-9._-]+$/', $name)) return $this->response->setStatusCode(404);
+        $path = WRITEPATH . 'uploads/patient_profiles' . DIRECTORY_SEPARATOR . $name;
+        if (! is_file($path)) return $this->response->setStatusCode(404);
+        $mime = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+        if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp'], true)) return $this->response->setStatusCode(404);
+        return $this->response->setHeader('Content-Type', $mime)->setHeader('Cache-Control', 'private, max-age=3600')->setBody((string) file_get_contents($path));
     }
 
     public function toggle(int $patientId, ?int $requestedTenantId = null)
@@ -236,5 +268,25 @@ class Patients extends BaseController
         }
         if (! in_array($data['status'], ['active', 'inactive'], true)) $errors[] = 'Choose active or inactive status.';
         return $errors;
+    }
+
+    private function profilePhotoFile(array &$errors): ?UploadedFile
+    {
+        $photo = $this->request->getFile('profile_photo');
+        if (! $photo || $photo->getError() === UPLOAD_ERR_NO_FILE) return null;
+        if (! $photo->isValid() || $photo->hasMoved() || ! in_array($photo->getMimeType(), ['image/jpeg', 'image/png', 'image/webp'], true) || $photo->getSizeByUnit('mb') > 5) {
+            $errors[] = 'Choose a JPG, PNG, or WebP profile photo no larger than 5 MB.';
+            return null;
+        }
+        return $photo;
+    }
+
+    private function storeProfilePhoto(UploadedFile $photo): string
+    {
+        $directory = WRITEPATH . 'uploads/patient_profiles';
+        if (! is_dir($directory) && ! @mkdir($directory, 0750, true) && ! is_dir($directory)) throw new \RuntimeException('Patient profile photo directory is not writable.');
+        $name = $photo->getRandomName();
+        $photo->move($directory, $name);
+        return $name;
     }
 }

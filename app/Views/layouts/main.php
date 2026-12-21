@@ -41,11 +41,6 @@
                 <a class="nav-link" data-lte-toggle="sidebar" href="#">
                     <i class="fa-solid fa-bars"></i>
                 </a>
-                <?php if ($activeTenantId > 0): ?>
-                    <span class="badge text-bg-info ms-2 d-none d-md-inline-flex">
-                        Managing: <?= esc(session()->get('active_tenant_name')) ?>
-                    </span>
-                <?php endif ?>
                 <ul class="navbar-nav align-items-center ms-auto">
                     <?php if ($activeTenantId > 0): ?>
                         <li class="nav-item">
@@ -90,6 +85,9 @@
                                 <?php if ($canPage('appointments')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li><?php endif ?>
                                 <?php if ($canPage('patient_queues')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li><?php endif ?>
                                 <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li><?php endif ?>
+                                <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-visit-reports') ?>"><i class="nav-icon fa-solid fa-chart-column"></i><p>Patient visit reports</p></a></li><?php endif ?>
+                                <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/diagnosis-reports') ?>"><i class="nav-icon fa-solid fa-file-medical"></i><p>Diagnosis reports</p></a></li><?php endif ?>
+                                <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/prescription-reports') ?>"><i class="nav-icon fa-solid fa-prescription-bottle-medical"></i><p>Prescription reports</p></a></li><?php endif ?>
                                 <?php if ($canPage('patient_followups')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-followups') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Patient follow-ups</p></a></li><?php endif ?>
                             <?php endif ?>
                             <?php if ($showClinicConfiguration): ?>
@@ -106,16 +104,22 @@
                                 <li class="nav-header text-white-50">ACCESS MANAGEMENT</li>
                                 <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Manage users</p></a></li>
                             <?php endif ?>
+                            <?php if (session()->get('role') === 'tenant_admin' || \App\Libraries\PageAccess::can('patient_portal_accounts', true)): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/patient-portal-accounts') ?>"><i class="nav-icon fa-solid fa-user-shield"></i><p>Patient portal accounts</p></a></li><?php endif ?>
+                            <?php if (session()->get('role') === 'tenant_admin'): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/profile-change-requests') ?>"><i class="nav-icon fa-solid fa-user-pen"></i><p>Profile change requests</p></a></li><?php endif ?>
                         <?php else: ?>
                             <?php if ($activeTenantId > 0): ?>
-                                <li class="nav-header text-white-50">ACTIVE TENANT</li>
+                                <li class="nav-header text-white-50">MANAGING: <?= esc(session()->get('active_tenant_name') ?: 'Tenant #' . $activeTenantId) ?></li>
                                 <?php if ($canViewUsers): ?><li class="nav-header text-white-50">ACCESS MANAGEMENT</li><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('tenant/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Tenant users</p></a></li><?php endif ?>
+                                <?php if ($activeTenantId > 0): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-portal-accounts') ?>"><i class="nav-icon fa-solid fa-user-shield"></i><p>Patient portal accounts</p></a></li><?php endif ?>
                                 <?php if ($showPatientCare): ?>
                                     <li class="nav-header text-white-50">PATIENT CARE</li>
                                     <?php if ($canPage('patients')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patients') ?>"><i class="nav-icon fa-solid fa-hospital-user"></i><p>Patients</p></a></li><?php endif ?>
                                     <?php if ($canPage('appointments')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/appointments') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Appointments</p></a></li><?php endif ?>
                                     <?php if ($canPage('patient_queues')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-queues') ?>"><i class="nav-icon fa-solid fa-list-ol"></i><p>Patient queue</p></a></li><?php endif ?>
                                     <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-encounters') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Patient encounters</p></a></li><?php endif ?>
+                                    <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-visit-reports') ?>"><i class="nav-icon fa-solid fa-chart-column"></i><p>Patient visit reports</p></a></li><?php endif ?>
+                                    <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/diagnosis-reports') ?>"><i class="nav-icon fa-solid fa-file-medical"></i><p>Diagnosis reports</p></a></li><?php endif ?>
+                                    <?php if ($canPage('patient_encounters')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/prescription-reports') ?>"><i class="nav-icon fa-solid fa-prescription-bottle-medical"></i><p>Prescription reports</p></a></li><?php endif ?>
                                     <?php if ($canPage('patient_followups')): ?><li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/tenants/' . $activeTenantId . '/patient-followups') ?>"><i class="nav-icon fa-solid fa-calendar-check"></i><p>Patient follow-ups</p></a></li><?php endif ?>
                                 <?php endif ?>
                                 <?php if ($showClinicConfiguration): ?>
@@ -135,6 +139,7 @@
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/subscriptions') ?>"><i class="nav-icon fa-solid fa-credit-card"></i><p>Subscriptions &amp; plans</p></a></li>
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/specialties') ?>"><i class="nav-icon fa-solid fa-stethoscope"></i><p>Medical specialties</p></a></li>
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/medication-catalog') ?>"><i class="nav-icon fa-solid fa-capsules"></i><p>Medication catalog</p></a></li>
+                            <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/diagnostic-catalog') ?>"><i class="nav-icon fa-solid fa-vials"></i><p>Diagnostic test catalog</p></a></li>
                             <li class="nav-item"><a class="nav-link text-white" href="<?= site_url('superadmin/users') ?>"><i class="nav-icon fa-solid fa-users"></i><p>Manage users</p></a></li>
                         <?php endif ?>
                     </ul>

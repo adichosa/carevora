@@ -62,7 +62,7 @@ class PatientEncounters extends BaseController
         $context = $this->context($requestedTenantId);
         if (! $context) return redirect()->to('/')->with('error', 'You do not have access to this patient encounter.');
         $db = db_connect();
-        $encounter = $db->table('patient_encounters')->select('patient_encounters.*, patients.patient_no, patients.first_name AS patient_first_name, patients.last_name AS patient_last_name, patients.birth_date, patients.sex, doctor_profiles.first_name AS doctor_first_name, doctor_profiles.last_name AS doctor_last_name, clinic_branches.branch_name, appointments.appointment_no, patient_queues.queue_code')
+        $encounter = $db->table('patient_encounters')->select('patient_encounters.*, patients.patient_no, patients.first_name AS patient_first_name, patients.last_name AS patient_last_name, patients.birth_date, patients.sex, patients.profile_photo_path, doctor_profiles.first_name AS doctor_first_name, doctor_profiles.last_name AS doctor_last_name, clinic_branches.branch_name, appointments.appointment_no, patient_queues.queue_code')
             ->join('patients', 'patients.id = patient_encounters.patient_id AND patients.tenant_id = patient_encounters.tenant_id')
             ->join('doctor_profiles', 'doctor_profiles.id = patient_encounters.doctor_id AND doctor_profiles.tenant_id = patient_encounters.tenant_id', 'left')
             ->join('clinic_branches', 'clinic_branches.id = patient_encounters.branch_id AND clinic_branches.tenant_id = patient_encounters.tenant_id')
@@ -89,6 +89,18 @@ class PatientEncounters extends BaseController
             else $prescription['display_status'] = $prescription['status'];
         }
         unset($prescription);
+        $diagnosticRequests = $db->table('diagnostic_requests')->where('tenant_id', $context['tenantId'])->where('encounter_id', $id)
+            ->orderBy('request_date', 'DESC')->get()->getResultArray();
+        foreach ($diagnosticRequests as &$diagnosticRequest) {
+            $diagnosticRequest['item_count'] = $db->table('diagnostic_request_items')->where('tenant_id', $context['tenantId'])
+                ->where('diagnostic_request_id', $diagnosticRequest['id'])->countAllResults();
+        }
+        unset($diagnosticRequest);
+        $criticalResults = $db->table('diagnostic_critical_alerts a')->select('a.status alert_status,r.id result_id,r.diagnostic_request_id,r.diagnostic_request_item_id,r.status,r.version_number,i.test_name_snapshot,i.test_code_snapshot')
+            ->join('diagnostic_results r', 'r.id=a.diagnostic_result_id AND r.tenant_id=a.tenant_id')
+            ->join('diagnostic_request_items i', 'i.id=r.diagnostic_request_item_id AND i.tenant_id=r.tenant_id AND i.diagnostic_request_id=r.diagnostic_request_id')
+            ->where('a.tenant_id', $context['tenantId'])->where('a.patient_id', $encounter['patient_id'])->where('a.encounter_id', $id)
+            ->whereIn('a.status', ['pending', 'acknowledged', 'escalated'])->orderBy('a.created_at', 'DESC')->get()->getResultArray();
         $procedures = $db->table('encounter_medical_procedures p')->select('p.*, d.diagnosis_name, tp.plan_title, performer.first_name AS performer_first_name, performer.last_name AS performer_last_name, assistant.first_name AS assistant_first_name, assistant.last_name AS assistant_last_name')
             ->join('encounter_diagnoses d', 'd.id = p.diagnosis_id AND d.tenant_id = p.tenant_id AND d.encounter_id = p.encounter_id', 'left')
             ->join('encounter_treatment_plans tp', 'tp.id = p.treatment_plan_id AND tp.tenant_id = p.tenant_id AND tp.encounter_id = p.encounter_id', 'left')
@@ -128,6 +140,9 @@ class PatientEncounters extends BaseController
             'notes' => $notes, 'diagnoses' => $diagnoses, 'treatmentPlans' => $plans, 'canManageDiagnoses' => $clinician !== null
                 && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
             'prescriptions' => $prescriptions,
+            'diagnosticRequests' => $diagnosticRequests,
+            'criticalResults' => $criticalResults,
+            'canManageDiagnosticRequests' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
             'canManagePrescriptions' => $clinician !== null && (int) $clinician['id'] === (int) ($encounter['doctor_id'] ?? 0) && $encounter['status'] === 'in_progress',
             'logs' => $logs, 'doctors' => $doctors, 'history' => $history,
             'allergies' => $allergies, 'routeBase' => $context['routeBase'],
@@ -167,7 +182,12 @@ class PatientEncounters extends BaseController
             if (! $encounterId) throw new \RuntimeException('Could not start the encounter.');
             $number = 'ENC-' . str_replace('-', '', $appointment['appointment_date']) . '-' . str_pad((string) $encounterId, 6, '0', STR_PAD_LEFT);
             $db->table('patient_encounters')->where('tenant_id', $context['tenantId'])->where('id', $encounterId)->update(['encounter_no' => $number]);
-            if ($appointment['status'] === 'checked_in') $db->table('appointments')->where('tenant_id', $context['tenantId'])->where('id', $appointmentId)->update(['status' => 'in_progress', 'started_at' => $now, 'updated_by' => session()->get('user_id') ?: null]);
+            if ($appointment['status'] === 'checked_in') {
+                $db->table('appointments')->where('tenant_id', $context['tenantId'])->where('id', $appointmentId)->update(['status' => 'in_progress', 'started_at' => $now, 'updated_by' => session()->get('user_id') ?: null]);
+                $db->table('appointment_status_logs')->insert(['tenant_id' => $context['tenantId'], 'appointment_id' => $appointmentId,
+                    'action' => 'status_changed', 'old_status' => 'checked_in', 'new_status' => 'in_progress', 'actor_type' => 'staff',
+                    'actor_id' => (int) (session()->get('user_id') ?? 0), 'details' => 'Encounter started.', 'occurred_at' => $now]);
+            }
             $this->logEncounter($context['tenantId'], (int) $encounterId, null, 'in_progress', 'Encounter started from appointment.', $now);
             if (! $db->transStatus()) throw new \RuntimeException('Could not save the encounter.');
             $db->transCommit();
@@ -328,7 +348,15 @@ class PatientEncounters extends BaseController
                     ->update(['status' => 'completed', 'completed_at' => $now, 'updated_by' => session()->get('user_id') ?: null, 'updated_at' => $now]);
                 $db->table('patient_queue_logs')->insert(['tenant_id' => $context['tenantId'], 'queue_id' => $encounter['queue_id'], 'previous_status' => 'in_progress', 'new_status' => 'completed', 'action_notes' => 'Encounter completed.', 'performed_by' => session()->get('user_id') ?: null, 'performed_at' => $now]);
             }
-            if ($encounter['appointment_id']) $db->table('appointments')->where('tenant_id', $context['tenantId'])->where('id', $encounter['appointment_id'])->whereIn('status', ['checked_in', 'in_progress'])->update(['status' => 'completed', 'completed_at' => $now, 'updated_by' => session()->get('user_id') ?: null, 'updated_at' => $now]);
+            if ($encounter['appointment_id']) {
+                $appointment = $db->table('appointments')->select('id,status')->where('tenant_id', $context['tenantId'])->where('id', $encounter['appointment_id'])->whereIn('status', ['checked_in', 'in_progress'])->get()->getRowArray();
+                if ($appointment) {
+                    $db->table('appointments')->where('tenant_id', $context['tenantId'])->where('id', $appointment['id'])->update(['status' => 'completed', 'completed_at' => $now, 'updated_by' => session()->get('user_id') ?: null, 'updated_at' => $now]);
+                    $db->table('appointment_status_logs')->insert(['tenant_id' => $context['tenantId'], 'appointment_id' => $appointment['id'],
+                        'action' => 'status_changed', 'old_status' => $appointment['status'], 'new_status' => 'completed', 'actor_type' => 'staff',
+                        'actor_id' => (int) (session()->get('user_id') ?? 0), 'details' => 'Encounter completed.', 'occurred_at' => $now]);
+                }
+            }
             $this->logEncounter($context['tenantId'], $id, 'in_progress', 'completed', 'Encounter finalized; clinical record locked.', $now);
             if (! $db->transStatus()) throw new \RuntimeException('Could not complete encounter.');
             $db->transCommit();
@@ -359,7 +387,7 @@ class PatientEncounters extends BaseController
         if ($name === '' || strlen($name) > 255) $errors[] = 'Diagnosis name is required and must be 255 characters or fewer.';
         if ($codingSystem !== 'ICD-10') $errors[] = 'Choose ICD-10 as the coding system.';
         if (! in_array($type, ['primary', 'secondary'], true)) $errors[] = 'Choose primary or secondary diagnosis.';
-        if (! in_array($status, ['provisional', 'confirmed', 'differential'], true)) $errors[] = 'Choose a valid diagnosis status.';
+        if (! in_array($status, ['provisional', 'confirmed', 'differential', 'ruled_out', 'resolved'], true)) $errors[] = 'Choose a valid diagnosis status.';
         if (strlen($notes) > 65535) $errors[] = 'Diagnosis notes are too long.';
         if ($errors) return redirect()->back()->withInput()->with('errors', $errors);
 

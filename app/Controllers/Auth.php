@@ -12,11 +12,16 @@ class Auth extends BaseController
             return redirect()->to('/');
         }
 
-        return view('auth/login', ['title' => 'Sign in']);
+        $turnstile = new \App\Libraries\Turnstile();
+        return view('auth/login', ['title' => 'Sign in', 'turnstileEnabled' => $turnstile->active() && $turnstile->siteKey() !== '', 'turnstileSiteKey' => $turnstile->siteKey()]);
     }
 
     public function attempt()
     {
+        $turnstile = new \App\Libraries\Turnstile();
+        if (! $turnstile->verify((string) $this->request->getPost('cf-turnstile-response'), $this->request->getIPAddress())) {
+            return redirect()->back()->withInput()->with('error', 'Please complete the security check and try again.');
+        }
         $email = strtolower(trim((string) $this->request->getPost('email')));
         $password = (string) $this->request->getPost('password');
         $user = (new UserModel())

@@ -1,0 +1,21 @@
+<?= $this->extend('layouts/main') ?>
+<?= $this->section('content') ?>
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+    <div><p class="text-uppercase text-primary fw-semibold small mb-1">Shared reference data</p><h1 class="h3 mb-0">Diagnostic test catalog</h1></div>
+    <div class="d-flex gap-2"><a class="btn btn-outline-secondary" href="<?= site_url('superadmin/diagnostic-catalog/categories') ?>">Manage categories</a><a class="btn btn-primary" href="<?= site_url('superadmin/diagnostic-catalog/new') ?>">Add test</a></div>
+</div>
+<?php foreach (['success' => 'success', 'error' => 'danger'] as $key => $color): if ($message = session()->getFlashdata($key)): ?><div class="alert alert-<?= $color ?>"><?= esc($message) ?></div><?php endif; endforeach ?>
+<?php if ($errors = session()->getFlashdata('errors')): ?><div class="alert alert-danger"><ul class="mb-0"><?php foreach ($errors as $error): ?><li><?= esc($error) ?></li><?php endforeach ?></ul></div><?php endif ?>
+<form method="get" class="card card-body mb-3"><div class="row g-2 align-items-end">
+    <div class="col-lg-5"><label class="form-label" for="diagnostic-search">Search tests</label><input class="form-control" id="diagnostic-search" type="search" name="search" value="<?= esc($search) ?>" placeholder="Name, code, category, specimen"></div>
+    <div class="col-md-4 col-lg-2"><label class="form-label" for="diagnostic-category">Category</label><select class="form-select" id="diagnostic-category" name="category"><option value="">All categories</option><?php foreach ($categories as $category): ?><option value="<?= (int) $category['id'] ?>" <?= (string) $categoryId === (string) $category['id'] ? 'selected' : '' ?>><?= esc($category['category_name']) ?></option><?php endforeach ?></select></div>
+    <div class="col-md-4 col-lg-2"><label class="form-label" for="diagnostic-type">Type</label><select class="form-select" id="diagnostic-type" name="type"><option value="">All types</option><?php foreach (['laboratory' => 'Laboratory', 'imaging' => 'Imaging', 'procedure' => 'Procedure', 'other' => 'Other'] as $value => $label): ?><option value="<?= $value ?>" <?= $type === $value ? 'selected' : '' ?>><?= $label ?></option><?php endforeach ?></select></div>
+    <div class="col-md-4 col-lg-2"><label class="form-label" for="diagnostic-status">Status</label><select class="form-select" id="diagnostic-status" name="status"><option value="">All statuses</option><option value="active" <?= $status === 'active' ? 'selected' : '' ?>>Active</option><option value="inactive" <?= $status === 'inactive' ? 'selected' : '' ?>>Inactive</option></select></div>
+    <div class="col-lg-1 d-grid"><button class="btn btn-outline-primary">Apply</button></div>
+    <div class="col-12"><a class="small" href="<?= site_url('superadmin/diagnostic-catalog') ?>">Clear filters</a></div>
+</div></form>
+<div class="card"><div class="table-responsive"><table class="table table-hover align-middle mb-0"><thead><tr><th>Test</th><th>Code</th><th>Category</th><th>Type</th><th>Specimen</th><th>Status</th><th></th></tr></thead><tbody>
+<?php foreach ($tests as $test): ?><tr><td><strong><?= esc($test['test_name']) ?></strong><?php if ($test['requires_fasting']): ?><span class="badge text-bg-warning ms-1">Fasting</span><?php endif ?></td><td><?= esc($test['test_code']) ?></td><td><?= esc($test['category_name'] ?: '—') ?></td><td><?= esc(ucfirst($test['test_type'])) ?></td><td><?= esc($test['specimen_type'] ?: '—') ?></td><td><?= esc(ucfirst($test['status'])) ?></td><td class="text-end"><div class="d-inline-flex gap-1"><a class="btn btn-sm btn-outline-primary" href="<?= site_url('superadmin/diagnostic-catalog/' . $test['id'] . '/edit') ?>">Edit</a><form method="post" action="<?= site_url('superadmin/diagnostic-catalog/' . $test['id'] . '/status') ?>"><?= csrf_field() ?><button class="btn btn-sm btn-outline-secondary"><?= $test['status'] === 'active' ? 'Deactivate' : 'Activate' ?></button></form></div></td></tr><?php endforeach ?>
+<?php if (! $tests): ?><tr><td colspan="7" class="text-center text-secondary py-4">No diagnostic tests match these filters.</td></tr><?php endif ?>
+</tbody></table></div><div class="card-body"><?= $pager->links() ?></div></div>
+<?= $this->endSection() ?>

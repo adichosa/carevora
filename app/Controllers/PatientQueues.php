@@ -161,6 +161,9 @@ class PatientQueues extends BaseController
                         'updated_by' => session()->get('user_id') ?: null, 'updated_at' => $now,
                     ]);
                 if ($db->affectedRows() !== 1) throw new \RuntimeException('The appointment status changed before check-in completed.');
+                $db->table('appointment_status_logs')->insert(['tenant_id' => $tenantId, 'appointment_id' => $appointment['id'],
+                    'action' => 'status_changed', 'old_status' => $appointment['status'], 'new_status' => 'checked_in', 'actor_type' => 'staff',
+                    'actor_id' => (int) (session()->get('user_id') ?? 0), 'details' => 'Patient checked in at the clinic.', 'occurred_at' => $now]);
             }
             if (! $db->transStatus()) throw new \RuntimeException('Could not save the queue entry.');
             $db->transCommit();

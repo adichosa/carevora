@@ -13,9 +13,21 @@ class MedicationCatalog extends BaseController
     public function index()
     {
         $search = trim((string) $this->request->getGet('search'));
+        $status = trim((string) $this->request->getGet('status'));
+        $therapeuticClass = trim((string) $this->request->getGet('class'));
         $model = new MedicationCatalogModel();
-        if ($search !== '') $model->like('generic_name', $search);
-        return view('medication_catalog/index', ['title'=>'Medication catalog','medicines'=>$model->orderBy('generic_name')->paginate(20),'pager'=>$model->pager,'search'=>$search]);
+        if ($search !== '') {
+            $model->groupStart()
+                ->like('generic_name', $search)
+                ->orLike('description', $search)
+                ->orLike('therapeutic_class', $search)
+                ->orLike('atc_code', $search)
+                ->groupEnd();
+        }
+        if (in_array($status, ['active', 'inactive'], true)) $model->where('catalog_status', $status);
+        if ($therapeuticClass !== '') $model->where('therapeutic_class', $therapeuticClass);
+        $classes = db_connect()->table('medication_catalog')->distinct()->select('therapeutic_class')->where('therapeutic_class IS NOT NULL', null, false)->where('therapeutic_class !=', '')->orderBy('therapeutic_class')->get()->getResultArray();
+        return view('medication_catalog/index', ['title'=>'Medication catalog','medicines'=>$model->orderBy('generic_name')->paginate(20),'pager'=>$model->pager,'search'=>$search,'status'=>$status,'therapeuticClass'=>$therapeuticClass,'classes'=>$classes]);
     }
 
     public function new() { return view('medication_catalog/form', ['title'=>'Add generic medicine','medicine'=>null]); }
@@ -76,10 +88,22 @@ class MedicationCatalog extends BaseController
         return redirect()->to($url)->with('success','Catalog status updated.');
     }
 
-    public function ingredients() { return view('medication_catalog/reference_index',['title'=>'Active ingredients','kind'=>'ingredient','rows'=>(new MedicationActiveIngredientModel())->orderBy('ingredient_name')->findAll()]); }
+    public function ingredients()
+    {
+        $search = trim((string) $this->request->getGet('search'));
+        $model = new MedicationActiveIngredientModel();
+        if ($search !== '') $model->groupStart()->like('ingredient_name', $search)->orLike('standardized_name', $search)->orLike('ingredient_code', $search)->orLike('description', $search)->groupEnd();
+        return view('medication_catalog/reference_index', ['title' => 'Active ingredients', 'kind' => 'ingredient', 'rows' => $model->orderBy('ingredient_name')->findAll(), 'search' => $search]);
+    }
     public function newIngredient() { return view('medication_catalog/reference_form',['title'=>'Add active ingredient','kind'=>'ingredient']); }
     public function createIngredient() { $d=['ingredient_name'=>trim((string)$this->request->getPost('name')),'standardized_name'=>trim((string)$this->request->getPost('standardized_name'))?:null,'ingredient_code'=>trim((string)$this->request->getPost('code'))?:null,'description'=>trim((string)$this->request->getPost('description'))?:null,'status'=>'active']; if (!$d['ingredient_name']) return redirect()->back()->withInput()->with('error','Ingredient name is required.'); (new MedicationActiveIngredientModel())->insert($d); return redirect()->to('/superadmin/medication-catalog/ingredients')->with('success','Ingredient added.'); }
-    public function brands() { return view('medication_catalog/reference_index',['title'=>'Medication brands','kind'=>'brand','rows'=>(new MedicationBrandModel())->orderBy('brand_name')->findAll()]); }
+    public function brands()
+    {
+        $search = trim((string) $this->request->getGet('search'));
+        $model = new MedicationBrandModel();
+        if ($search !== '') $model->groupStart()->like('brand_name', $search)->orLike('manufacturer', $search)->orLike('country_of_origin', $search)->orLike('description', $search)->groupEnd();
+        return view('medication_catalog/reference_index', ['title' => 'Medication brands', 'kind' => 'brand', 'rows' => $model->orderBy('brand_name')->findAll(), 'search' => $search]);
+    }
     public function newBrand() { return view('medication_catalog/reference_form',['title'=>'Add medication brand','kind'=>'brand']); }
     public function createBrand() { $d=['brand_name'=>trim((string)$this->request->getPost('name')),'manufacturer'=>trim((string)$this->request->getPost('manufacturer'))?:null,'country_of_origin'=>trim((string)$this->request->getPost('country'))?:null,'description'=>trim((string)$this->request->getPost('description'))?:null,'status'=>'active']; if (!$d['brand_name']) return redirect()->back()->withInput()->with('error','Brand name is required.'); (new MedicationBrandModel())->insert($d); return redirect()->to('/superadmin/medication-catalog/brands')->with('success','Brand added.'); }
 

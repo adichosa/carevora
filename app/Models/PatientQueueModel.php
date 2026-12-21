@@ -157,8 +157,16 @@ class PatientQueueModel extends Model
                     if ($newStatus === 'in_progress') $appointmentUpdates['started_at'] = $now;
                     if ($newStatus === 'completed') $appointmentUpdates['completed_at'] = $now;
                     if ($newStatus === 'cancelled') $appointmentUpdates['cancelled_at'] = $now;
+                    $appointment = $db->table('appointments')->select('status')->where('tenant_id', $tenantId)->where('id', $queue['appointment_id'])
+                        ->whereIn('status', ['checked_in', 'in_progress'])->get()->getRowArray();
                     $db->table('appointments')->where('tenant_id', $tenantId)->where('id', $queue['appointment_id'])
                         ->whereIn('status', ['checked_in', 'in_progress'])->update($appointmentUpdates);
+                    if ($appointment && $db->affectedRows() > 0) {
+                        $db->table('appointment_status_logs')->insert(['tenant_id' => $tenantId, 'appointment_id' => $queue['appointment_id'],
+                            'action' => $appointmentStatus === 'cancelled' ? 'cancelled' : ($appointmentStatus === 'completed' ? 'completed' : 'status_changed'),
+                            'old_status' => $appointment['status'], 'new_status' => $appointmentStatus,
+                            'actor_type' => 'staff', 'actor_id' => (int) ($performedBy ?? 0), 'details' => 'Updated from patient queue.', 'occurred_at' => $now]);
+                    }
                 }
             }
             $db->table('patient_queue_logs')->insert([
