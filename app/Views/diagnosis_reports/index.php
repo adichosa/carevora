@@ -6,7 +6,7 @@ $maxBranch = max(1, ...array_map(static fn ($row) => (int) $row['total'], $byBra
 $ageGroups = ['under_18' => 'Under 18', '18_39' => '18–39', '40_64' => '40–64', '65_plus' => '65+'];
 $statusLabels = ['provisional' => 'Provisional', 'confirmed' => 'Confirmed', 'differential' => 'Differential', 'ruled_out' => 'Ruled out', 'resolved' => 'Resolved'];
 ?>
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4"><div><p class="text-uppercase text-primary fw-semibold small mb-1">Clinical reporting</p><h1 class="h3 mb-1">Diagnosis reports</h1><p class="text-secondary mb-0">Common diagnoses, clinical status, and trends across your clinic.</p></div><a class="btn btn-outline-secondary" href="<?= site_url('/') ?>"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Dashboard</a></div>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4"><div><p class="text-uppercase text-primary fw-semibold small mb-1">Clinical reporting</p><h1 class="h3 mb-1">Diagnosis reports</h1><p class="text-secondary mb-0">Common diagnoses, clinical status, and trends across your clinic.</p></div><a class="btn btn-outline-secondary" href="<?= site_url('/dashboard') ?>"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Dashboard</a></div>
 
 <form class="card shadow-sm mb-4" method="get" action="<?= site_url($routeBase) ?>"><div class="card-body"><h2 class="h5 mb-3">Report filters</h2><div class="row g-3 align-items-end">
     <div class="col-sm-6 col-lg-3"><label class="form-label" for="date_from">Date from</label><input class="form-control" type="date" id="date_from" name="date_from" value="<?= esc($filters['date_from']) ?>" required></div>

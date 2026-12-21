@@ -16,7 +16,7 @@ $typeLabels = ['walk_in' => 'Walk-in visits', 'follow_up' => 'Follow-up visits',
 ?>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div><p class="text-uppercase text-primary fw-semibold small mb-1">Clinical reporting</p><h1 class="h3 mb-1">Patient visit reports</h1><p class="text-secondary mb-0">Historical visit activity and clinician workloads across your clinic.</p></div>
-    <a class="btn btn-outline-secondary" href="<?= site_url('/') ?>"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Dashboard</a>
+    <a class="btn btn-outline-secondary" href="<?= site_url('/dashboard') ?>"><i class="fa-solid fa-arrow-left me-1" aria-hidden="true"></i>Dashboard</a>
 </div>
 
 <form class="card shadow-sm mb-4" method="get" action="<?= site_url($routeBase) ?>"><div class="card-body"><h2 class="h5 mb-3">Report filters</h2><div class="row g-3 align-items-end">

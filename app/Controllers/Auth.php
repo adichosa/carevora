@@ -9,7 +9,7 @@ class Auth extends BaseController
     public function login()
     {
         if (session()->get('user_id')) {
-            return redirect()->to('/');
+            return redirect()->to('/dashboard');
         }
 
         $turnstile = new \App\Libraries\Turnstile();
@@ -87,7 +87,7 @@ class Auth extends BaseController
             'logged_at' => (string) time(),
         ]);
 
-        return redirect()->to($isSuperAdmin ? '/superadmin' : '/');
+        return redirect()->to($isSuperAdmin ? '/superadmin' : '/dashboard');
     }
 
     public function logout()

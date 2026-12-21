@@ -65,7 +65,7 @@
 
         <aside class="app-sidebar">
             <div class="sidebar-brand">
-                <a class="brand-link text-white" href="<?= site_url('/') ?>">
+                <a class="brand-link text-white" href="<?= site_url($isSuperAdmin ? '/superadmin' : '/dashboard') ?>">
                     <img class="brand-mark" src="<?= base_url('images/favicon.png') ?>" alt="">
                     <span>Carevora</span>
                 </a>
@@ -75,7 +75,7 @@
                     <ul class="nav sidebar-menu flex-column">
                         <?php if (! $isSuperAdmin): ?>
                             <li class="nav-item">
-                                <a class="nav-link text-white" href="<?= site_url('/') ?>">
+                                <a class="nav-link text-white" href="<?= site_url('/dashboard') ?>">
                                     <i class="nav-icon fa-solid fa-gauge"></i><p>Overview</p>
                                 </a>
                             </li>
