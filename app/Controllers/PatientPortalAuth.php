@@ -4,6 +4,14 @@ namespace App\Controllers;
 
 class PatientPortalAuth extends BaseController
 {
+    public function index()
+    {
+        $accountId = (int) session()->get('patient_portal_account_id');
+        $tenantId = (int) session()->get('patient_portal_tenant_id');
+
+        return redirect()->to($accountId > 0 && $tenantId > 0 ? '/portal/home' : '/portal/login');
+    }
+
     public function login()
     {
         $turnstile = new \App\Libraries\Turnstile();

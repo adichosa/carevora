@@ -10,6 +10,7 @@ $routes->get('login', 'Auth::login');
 $routes->post('login', 'Auth::attempt');
 $routes->get('logout', 'Auth::logout');
 $routes->get('portal/login', 'PatientPortalAuth::login');
+$routes->get('portal', 'PatientPortalAuth::index');
 $routes->post('portal/login', 'PatientPortalAuth::attempt');
 $routes->get('portal/home', 'PatientPortalAuth::home');
 $routes->get('portal/profile', 'PatientPortalProfile::index');

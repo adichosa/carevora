@@ -141,7 +141,7 @@ class Tenants extends BaseController
         ]);
 
         return redirect()
-            ->to('/')
+            ->to('/dashboard')
             ->with('success', 'Now managing ' . $tenant['company_name'] . '.');
     }
 
